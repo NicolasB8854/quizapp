@@ -769,7 +769,7 @@ function StatusBadge({ status }: { status: ReturnType<typeof useRoomSync>['statu
     <span
       className={cn(
         // Feste Breite: Statuswechsel („Verbunden" ↔ „Betrete Raum") verschiebt den Header nicht.
-        'inline-flex w-32 items-center justify-center gap-2 rounded-full px-3 py-1 text-xs font-medium',
+        'inline-flex w-28 items-center justify-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap',
         map.tone,
       )}
     >

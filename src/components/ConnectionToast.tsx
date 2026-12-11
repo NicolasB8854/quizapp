@@ -54,9 +54,9 @@ export function ConnectionToast({
       role="status"
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
       className={cn(
-        // Unterhalb des Headers schweben (Logo/Verlassen bleiben frei), ohne
+        // Unterhalb von Header und Verlassen-Zeile schweben (beide bleiben frei), ohne
         // den Content zu verschieben.
-        'pointer-events-auto fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.75rem)] z-40 mx-auto flex max-w-md items-center gap-3 md:top-24',
+        'pointer-events-auto fixed inset-x-3 top-[calc(env(safe-area-inset-top)+7.5rem)] z-40 mx-auto flex max-w-md items-center gap-3 md:top-28',
         'rounded-xl border px-4 py-2.5 text-sm shadow-lg backdrop-blur-md',
         'animate-toast-slide-in',
         TONE_STYLES[tone],
