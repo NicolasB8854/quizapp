@@ -248,7 +248,9 @@ export function PlayerLine({ player, isMe, teamHex }: { player: Player; isMe: bo
 /** Feste Aktionsleiste unten (Daumenbereich, Safe-Area). */
 export function StickyCta({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-30 -mx-4 space-y-1.5 bg-gradient-to-t from-navy-900 via-navy-900/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5 md:-mx-6 md:px-6">
+    <div className="sticky bottom-0 z-30 -mx-4 space-y-1.5 bg-navy-900/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:-mx-6 md:px-6">
+      {/* Weicher Übergang nach oben; der Hinweis selbst steht auf deckendem Grund, damit er nie über Inhalt liegt. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-navy-900/95 to-transparent" />
       {hint && <p className="text-center text-xs text-ink-muted">{hint}</p>}
       {children}
     </div>

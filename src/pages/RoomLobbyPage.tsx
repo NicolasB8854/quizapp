@@ -2606,7 +2606,8 @@ function FlashRoomView({
         <div
           className={cn(
             'grid gap-1.5',
-            isMaster ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2',
+            // Bühne: Kacheln so breit, dass Teamname und „✓ eingeloggt" in eine Zeile passen.
+            isMaster ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]' : 'sm:grid-cols-2',
           )}
         >
           {state.round.teams.map((team) => {
@@ -2635,7 +2636,7 @@ function FlashRoomView({
                   )}
                   style={{ background: getTeamColorHex(team.color) }}
                 />
-                <span className="flex-1 text-white/85">{team.name}</span>
+                <span className="min-w-0 flex-1 truncate text-white/85">{team.name}</span>
                 {answer === null || answer === undefined ? (
                   <span
                     className={cn(
@@ -2648,7 +2649,7 @@ function FlashRoomView({
                 ) : hidden ? (
                   <span
                     data-testid="flash-team-locked"
-                    className={cn('font-mono font-bold text-white', isMaster ? 'text-lg' : 'text-xs')}
+                    className={cn('shrink-0 whitespace-nowrap font-mono font-bold text-white', isMaster ? 'text-lg' : 'text-xs')}
                   >
                     ✓ eingeloggt
                   </span>
