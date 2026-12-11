@@ -80,6 +80,8 @@ export interface UseRoomSyncResult {
   reactions: LiveReaction[]
   /** Schickt eine Emoji-Reaktion (clientseitig gedrosselt). */
   react: (emoji: ReactionEmoji) => boolean
+  /** Sofort neu verbinden („Jetzt verbinden" im Verbindungs-Toast). */
+  reconnectNow: () => void
 }
 
 export interface LiveReaction {
@@ -234,6 +236,10 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
     return c.send({ type: 'REACT', emoji })
   }, [])
 
+  const reconnectNow = useCallback(() => {
+    clientRef.current?.reconnectNow()
+  }, [])
+
   return {
     status,
     state,
@@ -244,5 +250,6 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
     dispatch,
     reactions,
     react,
+    reconnectNow,
   }
 }

@@ -2,7 +2,7 @@
  * Kompakter Verbindungs-Toast am oberen Bildschirmrand.
  *
  * Ersetzt große rote Fehler-Karten im Content-Bereich durch einen dezenten
- * Streifen unter dem Team-Farb-Balken. So bleibt der Content während einer
+ * schwebenden Streifen unterhalb des Headers. So bleibt der Content während einer
  * kurzen Verbindungsstörung sichtbar — das Reconnect wirkt weniger dramatisch
  * und die Bühne muss nicht komplett neu aufgebaut werden.
  *
@@ -54,8 +54,10 @@ export function ConnectionToast({
       role="status"
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
       className={cn(
-        'pointer-events-auto fixed inset-x-0 top-[3px] z-40 mx-auto flex max-w-md items-center gap-3',
-        'rounded-b-xl border border-t-0 px-4 py-2.5 text-sm shadow-lg backdrop-blur-md',
+        // Unterhalb des Headers schweben (Logo/Verlassen bleiben frei), ohne
+        // den Content zu verschieben.
+        'pointer-events-auto fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.75rem)] z-40 mx-auto flex max-w-md items-center gap-3 md:top-24',
+        'rounded-xl border px-4 py-2.5 text-sm shadow-lg backdrop-blur-md',
         'animate-toast-slide-in',
         TONE_STYLES[tone],
       )}

@@ -562,6 +562,15 @@ export default function RoomLobbyPage() {
             label="Verbindung"
             message="Wird wiederhergestellt …"
             showSpinner
+            action={
+              <button
+                type="button"
+                onClick={room.reconnectNow}
+                className="min-h-[44px] flex-shrink-0 rounded-lg border border-white/30 bg-white/10 px-3 text-sm font-semibold hover:bg-white/20"
+              >
+                Jetzt verbinden
+              </button>
+            }
           />
         ) : !wsUrl ? (
           <ConnectionToast
@@ -759,7 +768,8 @@ function StatusBadge({ status }: { status: ReturnType<typeof useRoomSync>['statu
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium',
+        // Feste Breite: Statuswechsel („Verbunden" ↔ „Betrete Raum") verschiebt den Header nicht.
+        'inline-flex w-32 items-center justify-center gap-2 rounded-full px-3 py-1 text-xs font-medium',
         map.tone,
       )}
     >
