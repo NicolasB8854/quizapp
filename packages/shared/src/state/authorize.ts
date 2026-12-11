@@ -25,6 +25,8 @@ export const HOST_ONLY_ACTIONS: ReadonlySet<GameAction['type']> = new Set<GameAc
   'SET_TEAM_NAME', 'ADD_TEAM', 'REMOVE_TEAM', 'TOGGLE_MODE', 'SET_MODE_SELECTION', 'SET_ROUND_MODES',
   'GO_TO_LOBBY', 'INIT_MULTIPLAYER_ROUND', 'START_PLAYING', 'LOBBY_ADVANCE', 'LOBBY_BACK', 'SHUFFLE_PLAYERS',
   'ADD_PLAYER', 'ADD_PLAYER_FROM_LIBRARY', 'REPLACE_PLAYER_FROM_LIBRARY',
+  // Bewerten/Aufdecken/Starten ist Show-Runner-Sache, nicht Sache der Spieler.
+  'SPOTLIGHT_MARK_PRIMARY', 'AC_REVEAL_HINT', 'EXPERTS_START_ROUND',
   'FINISH_MODE', 'BACK_TO_SETUP', 'RESTART_MATCH',
   'CD_NEXT_TURN', 'FLASH_REVEAL', 'FLASH_NEXT', 'SPOTLIGHT_NEXT', 'AC_REVEAL_SOLUTION', 'AC_NEXT',
   'SPRINTER_START_NEXT_TEAM', 'LADDER_REVEAL', 'LADDER_NEXT', 'PICTURE_REVEAL', 'PICTURE_NEXT', 'GEO_REVEAL', 'GEO_NEXT', 'GEO_HINT', 'HUM_STEAL', 'HUM_NEXT', 'YEAR_REVEAL', 'YEAR_NEXT', 'BOARD_NEXT', 'DUEL_NEXT', 'ELIM_NEXT', 'EXPERTS_NEXT',
@@ -48,6 +50,13 @@ export function answeringTeamId(state: GameState): string | null {
     }
   }
   return null
+}
+
+/** Team, das im Themen-Battle gerade am Zug ist. */
+export function categoryDuelTeamId(state: GameState): string | null {
+  const live = state.live
+  if (!live || live.kind !== 'category-duel') return null
+  return state.round?.teams[live.currentTeamIndex]?.id ?? null
 }
 
 /** Team, das beim Spotlight-/Fachrunden-Steal antworten darf (Rotation wie im Reducer). */
@@ -108,6 +117,50 @@ export function authorizeAction(
     case 'SET_PLAYER_INTEREST_TAGS':
       // Profilangaben pflegt jede:r nur für sich selbst.
       return action.playerId === me.id ? OK : { ok: false, reason: 'Nur das eigene Profil ist änderbar' }
+    case 'CD_PICK_TOPIC':
+    case 'CD_SELECT_ANSWER': {
+      // Themen-Battle: nur das Team am Zug wählt und antwortet.
+      const team = categoryDuelTeamId(state)
+      return team !== null && team === myTeam ? OK : { ok: false, reason: 'Dein Team ist gerade nicht dran' }
+    }
+    case 'BOARD_PICK_CELL': {
+      const live = state.live
+      const picker = live && live.kind === 'category-board' ? live.cellPickerTeamId : null
+      return isHost || (picker !== null && picker === myTeam)
+        ? OK
+        : { ok: false, reason: 'Dein Team wählt gerade nicht' }
+    }
+    case 'DUEL_SET_PLAYER':
+      // Vertreter bestimmt das eigene Team (oder der Host).
+      return isHost || action.teamId === myTeam ? OK : { ok: false, reason: 'Nur für das eigene Team erlaubt' }
+    case 'ELIM_ANSWER': {
+      const live = state.live
+      const active = live && live.kind === 'elimination' ? live.activePlayerId : null
+      return active !== null && active === me.id ? OK : { ok: false, reason: 'Nur der aktive Spieler antwortet' }
+    }
+    case 'EXPERTS_SET_EXPERTISE':
+      return isHost || action.playerId === me.id ? OK : { ok: false, reason: 'Nur das eigene Fach ist wählbar' }
+    case 'EXPERTS_SHOW_OPTIONS':
+    case 'EXPERTS_MARK_PRIMARY': {
+      if (isHost) return OK
+      const live = state.live
+      const active = live && live.kind === 'experts' ? live.activePlayerId : null
+      // Spieler: nur der aktive Spieler deckt auf bzw. meldet den eigenen Timeout.
+      // „Richtig/Falsch" bewertet allein der Host.
+      if (action.type === 'EXPERTS_MARK_PRIMARY' && action.outcome !== 'timeout') {
+        return { ok: false, reason: 'Nur der Host bewertet' }
+      }
+      return active !== null && active === me.id ? OK : { ok: false, reason: 'Nur der aktive Spieler' }
+    }
+    case 'SPRINTER_TIME_UP':
+    case 'SPRINTER_REBOUND_PASS': {
+      if (isHost) return OK
+      const live = state.live
+      if (!live || live.kind !== 'sprinter') return OK
+      return live.activeTeamId && live.activeTeamId === myTeam
+        ? OK
+        : { ok: false, reason: 'Nur das sprintende Team (oder der Host)' }
+    }
     case 'SPRINTER_ANSWER':
     case 'SPRINTER_SKIP':
     case 'SPRINTER_REBOUND_ANSWER': {

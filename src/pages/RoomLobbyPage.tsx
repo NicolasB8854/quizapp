@@ -2003,7 +2003,7 @@ function AroundCornerRoomView({
             size="lg"
             variant="secondary"
             onClick={() => send({ type: 'AC_REVEAL_HINT' })}
-            disabled={!canDispatch || remainingHints === 0}
+            disabled={!canDispatch || !isHost || remainingHints === 0}
             className={cn('w-full', isMaster && 'h-16 text-lg')}
           >
             {remainingHints > 0
@@ -3620,10 +3620,10 @@ function ExpertsRoomView({
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'EXPERTS_START_ROUND' })}
-          disabled={!canDispatch || !allChosen}
+          disabled={!canDispatch || !isHost || !allChosen}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {allChosen ? 'Runde starten' : 'Warte auf alle Fachgebiete'}
+          {!allChosen ? 'Warte auf alle Fachgebiete' : isHost ? 'Runde starten' : 'Host startet die Runde …'}
         </Button>
       </div>
     )
