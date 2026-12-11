@@ -8,12 +8,17 @@ kiro-cli bewerten (wie generate-images.py --review). Ergebnis in
 Danach übernimmt scripts/merge-picture-questions.py wie gewohnt das beste Bild.
 
 Aufruf: python3 scripts/commons-pictures.py [slug ...]   (ohne Slugs: alle ohne Bild)
+        --no-review  nur Kandidaten + Lizenz laden; die Sichtprüfung schreibt danach
+                     pro Kandidat eine .review.txt im selben Format (Welle 3: manuell).
+        --per=N      Kandidaten pro Motiv (Standard 4)
 """
 import html
 import json
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -25,26 +30,45 @@ PER_MOTIF = 4
 FREE = re.compile(r"^(public domain|pd\b|cc0|cc-zero|no restrictions)", re.I)
 SKIP = re.compile(r"\b(map|karte|diagram|drawing|illustration|logo|stamp|briefmarke|coat of arms|plate \d|engraving|museum label)\b", re.I)
 
-# Suchbegriffe (englisch/wissenschaftlich liefert auf Commons die besten Treffer)
+# Suchbegriffe (englisch/wissenschaftlich; Welle 3: Allgemeinnamen, wo der lateinische Name kaum Fotos traf) liefert auf Commons die besten Treffer)
 QUERY = {
-    "sitar": "sitar instrument", "steeldrum": "steelpan", "drehleier": "hurdy-gurdy instrument",
-    "nautilus": "Nautilus pompilius", "kasuar": "Casuarius", "schuhschnabel": "Balaeniceps rex",
-    "rechenschieber": "slide rule", "astrolabium": "astrolabe", "okapi": "Okapia johnstoni",
-    "axolotl": "Ambystoma mexicanum", "theremin": "theremin", "sextant": "sextant navigation",
+    "sitar": "sitar instrument", "steeldrum": "steel pan", "drehleier": "hurdy-gurdy instrument",
+    "nautilus": "Nautilus pompilius", "kasuar": "cassowary", "schuhschnabel": "Balaeniceps rex",
+    "rechenschieber": "slide rule", "astrolabium": "astrolabe", "okapi": "okapi",
+    "axolotl": "Ambystoma mexicanum", "theremin": "theremin player", "sextant": "sextant navigation",
     "didgeridoo": "didgeridoo", "romanesco": "romanesco broccoli", "geige": "violin",
-    "tapir": "Tapirus", "okra": "okra pods", "kohlrabi": "kohlrabi", "pastinake": "parsnip",
-    "dudelsack": "bagpipes", "abakus": "abacus", "igelfisch": "Diodon porcupinefish",
-    "venusfliegenfalle": "Dionaea muscipula", "nasenaffe": "Nasalis larvatus", "mandrill": "Mandrillus sphinx",
+    "tapir": "tapir", "okra": "okra pods", "kohlrabi": "kohlrabi", "pastinake": "parsnip",
+    "dudelsack": "bagpiper", "abakus": "abacus", "igelfisch": "Diodon porcupinefish",
+    "venusfliegenfalle": "venus flytrap", "nasenaffe": "proboscis monkey", "mandrill": "mandrill",
     "sternfrucht": "carambola star fruit", "metronom": "metronome", "stimmgabel": "tuning fork",
-    "rotes-panda": "Ailurus fulgens", "pfeilgiftfrosch": "Dendrobates", "baobab": "Adansonia baobab tree",
-    "tukan": "Ramphastos toco", "ameisenbaer": "Myrmecophaga tridactyla", "seeotter": "Enhydra lutris",
-    "durian": "durian fruit", "kakaofrucht": "cacao pod", "bandoneon": "bandoneon", "hackbrett": "hammered dulcimer",
+    "rotes-panda": "Ailurus fulgens", "pfeilgiftfrosch": "Dendrobates", "baobab": "baobab",
+    "tukan": "Ramphastos toco", "ameisenbaer": "giant anteater", "seeotter": "Enhydra lutris",
+    "durian": "durian fruit", "kakaofrucht": "cocoa pod", "bandoneon": "bandoneon", "hackbrett": "hammered dulcimer",
+    # Welle 3: leichte Motive (Stufe 1–2)
+    "ananas": "pineapple fruit", "flamingo": "Phoenicopterus flamingo", "koala": "koala",
+    "pinguin": "penguin", "igel": "Erinaceus europaeus", "leuchtturm": "lighthouse",
+    "wassermelone": "watermelon fruit", "eichhoernchen": "Sciurus vulgaris", "zebra": "zebra",
+    "schildkroete": "tortoise", "kaktus": "cactus", "marienkaefer": "ladybird",
+    "stethoskop": "stethoscope", "kompass": "magnetic compass", "schreibmaschine": "typewriter",
 }
+
+
+def fetch(url: str) -> bytes:
+    """GET mit Drossel und Wiederholung bei 429 (Wikimedia-API-Etikette)."""
+    for attempt in range(6):
+        time.sleep(1.5)
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 5:
+                raise
+            time.sleep(int(e.headers.get("Retry-After") or 0) or 10 * 2 ** attempt)
+    raise RuntimeError("unreachable")
 
 
 def api(params):
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({"format": "json", **params})
-    return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30).read())
+    return json.loads(fetch(url))
 
 
 def strip(s: str) -> str:
@@ -98,13 +122,14 @@ def main():
     have = {p.stem for p in (ROOT / "public/img/pictures").glob("*.jpg")}
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     slugs = args or [s for s in qs if s not in have]
+    per = next((int(a.split("=", 1)[1]) for a in sys.argv if a.startswith("--per=")), PER_MOTIF)
     OUT.mkdir(parents=True, exist_ok=True)
     for slug in slugs:
         term = QUERY.get(slug)
         if not term:
             print(f"{slug}: kein Suchbegriff", flush=True)
             continue
-        done = sorted(OUT.glob(f"pic-{slug}-commons-*.review.txt"))
+        done = sorted(OUT.glob(f"pic-{slug}-commons-*.review.txt")) or sorted(OUT.glob(f"pic-{slug}-commons-*.license.json"))
         if done and "--again" not in sys.argv:
             print(f"{slug}: schon geprüft ({len(done)})", flush=True)
             continue
@@ -117,8 +142,7 @@ def main():
         for c in found:
             raw = OUT / f"pic-{slug}-commons-{n}.src"
             try:
-                req = urllib.request.Request(c["url"], headers=UA)
-                raw.write_bytes(urllib.request.urlopen(req, timeout=60).read())
+                raw.write_bytes(fetch(c["url"]))
             except Exception as e:  # noqa: BLE001
                 print(f"{slug}: Download fehlgeschlagen ({e})", flush=True)
                 continue
@@ -126,9 +150,10 @@ def main():
             subprocess.run(["sips", "-Z", "1200", "-s", "format", "jpeg", str(raw), "--out", str(img)], check=True, capture_output=True)
             raw.unlink()
             img.with_suffix(".license.json").write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
-            print(f"{img.name}  {c['license']}  {review(img, qs[slug])[:90]}", flush=True)
+            verdict = "" if "--no-review" in sys.argv else review(img, qs[slug])[:90]
+            print(f"{img.name}  {c['license']}  {verdict}", flush=True)
             n += 1
-            if n >= PER_MOTIF:
+            if n >= per:
                 break
         if n == 0:
             print(f"{slug}: keine freien Fotos gefunden", flush=True)
