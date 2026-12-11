@@ -23,6 +23,7 @@ import {
   parseClientMessage,
   createReducer,
   INITIAL_STATE,
+  redactStateForViewer,
   type ClientMessage,
   type GameState,
   type ServerMessage,
@@ -30,6 +31,33 @@ import {
 
 import { getRoom, getSession, listConnectionsInRoom, putRoom, saveSession } from '../db'
 import { broadcastToRoom, sendToConnection } from '../broadcast'
+
+/**
+ * STATE an alle Verbindungen im Raum — pro Gerät geschwärzt, damit vor der
+ * Auflösung niemand die Tipps der anderen Teams mitlesen kann.
+ */
+async function broadcastState(
+  event: APIGatewayProxyWebsocketEventV2,
+  roomCode: string,
+  state: GameState,
+  exceptConnectionId?: string,
+): Promise<{ sent: number; gone: number }> {
+  const sessions = await listConnectionsInRoom(roomCode)
+  const results = await Promise.all(
+    sessions
+      .filter((s) => s.connectionId !== exceptConnectionId)
+      .map((s) =>
+        sendToConnection(event, s.connectionId, {
+          type: 'STATE',
+          state: redactStateForViewer(state, s.playerId ?? null),
+        }),
+      ),
+  )
+  return {
+    sent: results.filter((r) => r === 'sent').length,
+    gone: results.filter((r) => r === 'gone').length,
+  }
+}
 
 /** Schickt eine ERROR-Message an den Absender. */
 async function replyError(
@@ -242,18 +270,13 @@ async function handleJoinRoom(
     playerId,
     role: effectiveRole,
     stageOnly: effectiveStageOnly,
-    state: currentState,
+    state: redactStateForViewer(currentState, effectiveStageOnly ? null : playerId),
   })
 
   // STATE-Broadcast an alle anderen Sessions im Raum, damit Master und
   // vorhandene Player den neuen Player sofort sehen.
   if (stateChanged) {
-    await broadcastToRoom(
-      event,
-      roomCode,
-      { type: 'STATE', state: currentState },
-      connectionId,
-    )
+    await broadcastState(event, roomCode, currentState, connectionId)
   }
 
   console.log(
@@ -362,10 +385,7 @@ async function handleDispatch(
   if (modesDone > 0) await countMetric('mode_played', modesDone)
   if (room.state.phase !== 'scoreboard' && nextState.phase === 'scoreboard') await countMetric('night_finished')
 
-  const { sent, gone } = await broadcastToRoom(event, session.roomCode, {
-    type: 'STATE',
-    state: nextState,
-  })
+  const { sent, gone } = await broadcastState(event, session.roomCode, nextState)
 
   console.log(
     JSON.stringify({

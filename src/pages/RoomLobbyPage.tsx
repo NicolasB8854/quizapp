@@ -2201,7 +2201,10 @@ function FlashRoomView({
             const answer = live.teamAnswers[team.id]
             const isRevealed = live.phase === 'revealed' && question
             const correct = isRevealed && answer === question.correctAnswer
-            const wrong = isRevealed && answer !== null && !correct
+            const wrong = isRevealed && answer !== null && answer !== undefined && !correct
+            // Vor der Auflösung sehen TV und andere Teams nur „eingeloggt" — sonst
+            // schreibt man beim Gegner ab. Das eigene Team sieht seinen Tipp.
+            const hidden = !isRevealed && team.id !== myTeamId
             return (
               <div
                 key={team.id}
@@ -2228,7 +2231,14 @@ function FlashRoomView({
                       isMaster ? 'text-lg' : 'text-xs',
                     )}
                   >
-                    …
+                    {isRevealed ? 'keine Antwort' : '…'}
+                  </span>
+                ) : hidden ? (
+                  <span
+                    data-testid="flash-team-locked"
+                    className={cn('font-mono font-bold text-white', isMaster ? 'text-lg' : 'text-xs')}
+                  >
+                    ✓ eingeloggt
                   </span>
                 ) : (
                   <span
