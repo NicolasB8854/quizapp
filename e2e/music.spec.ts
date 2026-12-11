@@ -61,7 +61,9 @@ test('Summ-Duell: nur der Summer sieht den Song, Steal durch Gegner', async ({ b
   await expect(ben.getByRole('button', { name: 'Erraten ✓' })).toHaveCount(0)
   await ana.getByRole('button', { name: 'Nicht erraten' }).click()
   await expect(ben.getByText('Die anderen Teams dürfen einmal raten')).toBeVisible()
-  await host.getByRole('button', { name: /hat’s erraten/ }).click()
+  // Welle 4: Der Host spielt in Team 2 mit (stiehlt selbst) → bewertet nicht; wer summt, bewertet den Steal.
+  await expect(host.getByRole('button', { name: /hat’s erraten/ })).toHaveCount(0)
+  await ana.getByRole('button', { name: /hat’s erraten/ }).click()
   await expect(ben.getByText(/Gestohlen! .* \+100/)).toBeVisible()
   await expectNoOverflow(ben, 'Auflösung')
   await host.getByRole('button', { name: 'Nächster Song' }).click()

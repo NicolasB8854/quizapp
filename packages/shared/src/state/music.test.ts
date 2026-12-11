@@ -107,14 +107,16 @@ describe('Summ-Duell', () => {
     expect(live().scores[other]).toBe(HUM_STEAL_POINTS)
     expect(live().outcome).toMatchObject({ kind: 'steal', teamId: other })
   })
-  it('Rechte: bewerten darf nur, wer summt, oder der Host; Steal/Weiter nur Host', () => {
+  it('Rechte: bewerten darf nur, wer summt, oder der Host ohne Team; Weiter nur Host', () => {
     const s = start('hum-duel')
     const l = s.live as HumLive
     const hummer = l.hummerId!
     const someoneElse = s.round!.players.find((p) => p.id !== hummer)!.id
     expect(authorizeAction(s, { type: 'HUM_GUESSED' }, { playerId: hummer, role: 'player' }).ok).toBe(true)
     expect(authorizeAction(s, { type: 'HUM_GUESSED' }, { playerId: someoneElse, role: 'player' }).ok).toBe(false)
-    expect(authorizeAction(s, { type: 'HUM_GUESSED' }, { playerId: someoneElse, role: 'host' }).ok).toBe(true)
+    // Welle 4: mitspielender Host bewertet beim Summen nicht (alle Teams beteiligt), Host ohne Team schon.
+    expect(authorizeAction(s, { type: 'HUM_GUESSED' }, { playerId: someoneElse, role: 'host' }).ok).toBe(false)
+    expect(authorizeAction(s, { type: 'HUM_GUESSED' }, { playerId: null, role: 'host' }).ok).toBe(true)
     expect(authorizeAction(s, { type: 'HUM_NEXT' }, { playerId: hummer, role: 'player' }).ok).toBe(false)
     expect(authorizeAction(s, { type: 'YEAR_REVEAL' }, { playerId: hummer, role: 'player' }).ok).toBe(false)
   })

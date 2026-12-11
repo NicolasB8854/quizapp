@@ -8,14 +8,19 @@
  *
  * Welle 2: Auch die Lösungen (richtige Option, Ort-Koordinaten, Songjahr,
  * Summ-Duell-Titel, ungeöffnete Hinweise) bekommen Spieler-Geräte erst mit der
- * Auflösung. Das Host-Gerät (Bühne oder mitspielender Host) behält sie, weil es
- * mündliche Antworten bewertet und die Show steuert.
+ * Auflösung. Host-Geräte ohne Team (Bühne, Fernbedienung) behalten sie, weil sie
+ * mündliche Antworten bewerten und die Show steuern.
+ *
+ * Welle 4: Ein mitspielender Host (Host-Gerät mit Team) wird wie ein Spieler
+ * geschwärzt — außer in einem Bewertungsmoment, in dem sein Team weder antwortet
+ * noch stehlen kann und kein Schiedsrichter-Gerät verbunden ist (siehe judge.ts).
  *
  * Der echte State bleibt auf dem Server; der Client wendet keinen Reducer an,
  * deshalb ist der Platzhalter für die Wertung ohne Bedeutung.
  */
 import type { GameState, LiveGame } from './reducer'
 import type { MultipleChoiceQuestion } from '../types/question'
+import { hostPlayerMayJudge } from './judge'
 
 /** Platzhalter für einen fremden Tipp (Blitzrunde: Wahr/Falsch). */
 export const HIDDEN_FLASH_ANSWER = true
@@ -49,6 +54,14 @@ function stripMc(q: MultipleChoiceQuestion | null): MultipleChoiceQuestion | nul
 
 function hideMc<T extends { activeQuestion: MultipleChoiceQuestion | null; correctRenderedIndex: number }>(live: T): T {
   return { ...live, activeQuestion: stripMc(live.activeQuestion), correctRenderedIndex: HIDDEN_CORRECT_INDEX }
+}
+
+/**
+ * Ungeöffnete Hinweise leeren, die Anzahl aber behalten: Der Host-Knopf
+ * „Nächster Hinweis (n / m)" braucht sie auch auf einem mitspielenden Host-Handy.
+ */
+function blankUnrevealed(hints: string[] | undefined, revealed: number): string[] | undefined {
+  return hints?.map((h, i) => (i < revealed ? h : ''))
 }
 
 /** Lösungen ausblenden, solange die Frage nicht aufgelöst ist (nur Spieler-Geräte). */
@@ -88,7 +101,7 @@ function hideSolutions(live: LiveGame, viewerPlayerId: string | null, myTeamId: 
       const q = live.activeQuestion
       return {
         ...live,
-        activeQuestion: { ...q, solution: '', explanation: undefined, hints: q.hints.slice(0, live.revealedHints) },
+        activeQuestion: { ...q, solution: '', explanation: undefined, hints: blankUnrevealed(q.hints, live.revealedHints) ?? [] },
       }
     }
     case 'geoguess': {
@@ -104,7 +117,7 @@ function hideSolutions(live: LiveGame, viewerPlayerId: string | null, myTeamId: 
           country: '',
           // Beim Ortsnamen ist der Name die Aufgabe, sonst die Lösung.
           name: live.variant === 'place' ? p.name : '',
-          hints: p.hints?.slice(0, live.revealedHints),
+          hints: blankUnrevealed(p.hints, live.revealedHints),
         },
       }
     }
@@ -143,8 +156,20 @@ function redactLive(live: LiveGame, myTeamId: string | null): LiveGame {
 }
 
 export interface RedactOptions {
-  /** Rolle der Session. `host` behält die Lösungen; fehlt sie, gilt `player`. */
+  /**
+   * Rolle der Session. `host` ohne Team behält die Lösungen; `host` mit Team
+   * (spielt mit) nur in einem fairen Bewertungsmoment. Fehlt sie, gilt `player`.
+   */
   role?: 'host' | 'player'
+  /** Ist ein Schiedsrichter-Gerät (Host ohne Team, keine Bühne) verbunden? */
+  judgeDevicePresent?: boolean
+}
+
+/** Darf dieses Gerät die Lösungen der laufenden Frage bekommen? */
+export function viewerSeesSolutions(state: GameState, myTeamId: string | null, opts: RedactOptions): boolean {
+  if (opts.role !== 'host') return false
+  if (!myTeamId) return true
+  return hostPlayerMayJudge(state, myTeamId, opts.judgeDevicePresent ?? false)
 }
 
 /**
@@ -161,6 +186,6 @@ export function redactStateForViewer(
   const me = viewerPlayerId ? state.round?.players.find((p) => p.id === viewerPlayerId) : null
   const myTeamId = me?.teamId ?? null
   let live = redactLive(state.live, myTeamId)
-  if (opts.role !== 'host') live = hideSolutions(live, viewerPlayerId, myTeamId)
+  if (!viewerSeesSolutions(state, myTeamId, opts)) live = hideSolutions(live, viewerPlayerId, myTeamId)
   return live === state.live ? state : { ...state, live }
 }
