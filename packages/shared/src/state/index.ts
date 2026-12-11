@@ -7,3 +7,4 @@
  *   - Backend (ab Phase 3): AWS-Lambda baut deps mit DynamoDB-Reader.
  */
 export * from './reducer'
+export * from './redact'

@@ -5,7 +5,7 @@
  *   - Öffnet eine Verbindung gegen `VITE_WS_URL` (siehe .env.example)
  *   - Serialisiert alle ausgehenden `ClientMessage` als JSON
  *   - Parst eingehende Frames zu `ServerMessage` und verteilt an Subscriber
- *   - Auto-Reconnect mit exponential backoff (0,5s → 1s → 2s → 4s → 8s cap — Party-tauglich)
+ *   - Auto-Reconnect mit exponential backoff (0,25s → 0,5s → 1s → 2s → 4s cap — Party-tauglich)
  *   - Heartbeat: PING alle 15 s; kommt 8 s lang nichts zurück, gilt die Verbindung
  *     als tot (z. B. iOS hat sie im Hintergrund eingefroren) und wird neu aufgebaut
  *   - Beim Wieder-Öffnen zuerst JOIN (Open-Handler), dann nur frische (< 5 s) Aktionen nachsenden
@@ -31,9 +31,9 @@ export type WSStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'reconnecting
 export interface WSClientOptions {
   /** Reconnect nach ungewolltem Close (default: true). */
   autoReconnect?: boolean
-  /** Obergrenze für den Backoff in Millisekunden (default: 30 000). */
+  /** Obergrenze für den Backoff in Millisekunden (default: 4 000). */
   maxReconnectDelayMs?: number
-  /** Startwert des Backoff-Fensters in Millisekunden (default: 1 000). */
+  /** Startwert des Backoff-Fensters in Millisekunden (default: 250). */
   initialReconnectDelayMs?: number
 }
 
@@ -66,8 +66,10 @@ export class WSClient {
   constructor(url: string, opts: WSClientOptions = {}) {
     this.url = url
     this.autoReconnect = opts.autoReconnect ?? true
-    this.maxReconnectDelayMs = opts.maxReconnectDelayMs ?? 8_000
-    this.initialReconnectDelayMs = opts.initialReconnectDelayMs ?? 500
+    // Kurz halten: Am Spieleabend ist ein Server-Neustart oder WLAN-Wackler nach
+    // Sekunden vorbei — wer dann 8 s wartet, verpasst die nächste Frage.
+    this.maxReconnectDelayMs = opts.maxReconnectDelayMs ?? 4_000
+    this.initialReconnectDelayMs = opts.initialReconnectDelayMs ?? 250
   }
 
   getStatus(): WSStatus {

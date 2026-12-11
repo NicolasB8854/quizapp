@@ -14,6 +14,7 @@
 import type { GameAction, GameState } from '@quizapp/shared'
 import { Button } from '@/components/Button'
 import { cn } from '@/lib/classnames'
+import { countMissing, revealLabel } from '@/lib/reveal'
 
 interface Props {
   state: GameState
@@ -35,19 +36,21 @@ interface HostAction {
 function resolveHostAction(state: GameState): HostAction | null {
   const live = state.live
   if (!live) return null
+  const teamIds = state.round?.teams.map((t) => t.id) ?? Object.keys('teamAnswers' in live ? live.teamAnswers : {})
 
   switch (live.kind) {
     case 'flash': {
-      const allAnswered = Object.values(live.teamAnswers).every((v) => v !== null && v !== undefined)
+      const missing = countMissing(teamIds, live.teamAnswers)
       if (live.phase === 'answering') {
         return {
-          label: allAnswered ? '✓ Auflösen' : 'Auflösen (jederzeit)',
+          label: revealLabel(missing),
           action: { type: 'FLASH_REVEAL' },
-          tone: allAnswered ? 'primary' : 'secondary',
+          tone: missing === 0 ? 'primary' : 'secondary',
         }
       }
       if (live.phase === 'revealed') {
-        return { label: 'Nächste Frage', action: { type: 'FLASH_NEXT' }, tone: 'primary' }
+        const done = live.currentIndex + 1 >= live.totalStatements
+        return { label: done ? 'Blitzrunde beenden' : 'Nächste Behauptung', action: { type: 'FLASH_NEXT' }, tone: 'primary' }
       }
       return null
     }
@@ -60,16 +63,12 @@ function resolveHostAction(state: GameState): HostAction | null {
     }
 
     case 'points-ladder': {
-      const allAnswered = state.round
-        ? state.round.teams.every(
-            (t) => live.teamAnswers[t.id] !== null && live.teamAnswers[t.id] !== undefined,
-          )
-        : false
+      const missing = countMissing(teamIds, live.teamAnswers)
       if (live.phase === 'answering') {
         return {
-          label: allAnswered ? '✓ Auflösen' : 'Auflösen (jederzeit)',
+          label: revealLabel(missing),
           action: { type: 'LADDER_REVEAL' },
-          tone: allAnswered ? 'primary' : 'secondary',
+          tone: missing === 0 ? 'primary' : 'secondary',
         }
       }
       if (live.phase === 'revealed') {

@@ -22,6 +22,7 @@ import { ScreenLayout } from '@/components/ScreenLayout'
 import { Card } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { readRoomIdentity } from '@/lib/roomIdentity'
+import { readRejoin, rejoinRoomUrl } from '@/lib/rejoin'
 import { cn } from '@/lib/classnames'
 
 type Intent = 'create' | 'join'
@@ -31,6 +32,8 @@ export default function RoomEntryPage() {
   const wsUrl = import.meta.env.VITE_WS_URL
   const params = new URLSearchParams(window.location.search)
   const prefilledCode = (params.get('code') ?? '').trim().toUpperCase()
+  // Gerade einen Raum verlassen? Dann zuerst „Wieder beitreten" anbieten.
+  const [rejoin, setRejoin] = useState(() => readRejoin(window.location.search))
 
   const identity = useMemo(() => readRoomIdentity(), [])
   const [intent, setIntent] = useState<Intent>(prefilledCode ? 'join' : 'create')
@@ -68,6 +71,71 @@ export default function RoomEntryPage() {
     })
     if (stageOnly) params.set('stageOnly', '1')
     navigate(`/room/${chosenCode}?${params.toString()}`)
+  }
+
+  if (rejoin) {
+    const rejoinName = rejoin.stageOnly ? 'Bühne' : name.trim()
+    const canRejoin = !!wsUrl && rejoinName.length > 0
+    return (
+      <ScreenLayout variant="home">
+        <form
+          className="mx-auto w-full max-w-xl space-y-5 px-4 py-4 md:py-8"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (canRejoin) navigate(rejoinRoomUrl(rejoin, rejoinName))
+          }}
+        >
+          <div>
+            <div className="eyebrow">Spieleabend</div>
+            <h1 className="mt-1 font-display text-3xl font-bold uppercase tracking-tight text-white md:text-4xl">
+              Raum verlassen
+            </h1>
+            <p className="mt-2 max-w-lg text-sm text-ink-muted">
+              Das Spiel läuft ohne dich weiter. Du kannst jederzeit zurück — deine Punkte und dein Team bleiben erhalten.
+            </p>
+          </div>
+          <Card className="space-y-3 p-4 text-center">
+            <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">Room-Code</div>
+            <div data-testid="rejoin-code" className="font-mono text-4xl font-bold tracking-[0.4em] text-white">
+              {rejoin.code}
+            </div>
+          </Card>
+          {!rejoin.stageOnly && (
+            <Card className="space-y-2 p-4">
+              <label htmlFor="rejoin-name" className="block text-xs uppercase tracking-[0.22em] text-ink-muted">
+                Dein Name
+              </label>
+              <input
+                id="rejoin-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/30"
+                placeholder="z. B. Sara"
+                maxLength={40}
+              />
+            </Card>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            trailing={<ArrowRight className="h-4 w-4" />}
+            disabled={!canRejoin}
+            className="w-full"
+          >
+            Wieder beitreten
+          </Button>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button type="button" variant="ghost" onClick={() => setRejoin(null)}>
+              Anderer Raum
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => navigate('/')}>
+              Zur Startseite
+            </Button>
+          </div>
+        </form>
+      </ScreenLayout>
+    )
   }
 
   return (

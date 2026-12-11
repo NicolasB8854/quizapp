@@ -84,11 +84,13 @@ import { DirectorPanel } from '@/components/show/DirectorPanel'
 import { useSoundEnabled } from '@/hooks/useSoundEnabled'
 import { playSound } from '@/lib/audio'
 import { haptic } from '@/lib/haptics'
-import { isSuspenseKind, REVEAL_SUSPENSE_MS } from '@/lib/reveal'
+import { countMissing, isSuspenseKind, revealLabel, REVEAL_SUSPENSE_MS } from '@/lib/reveal'
 import { ReactionBar, ReactionLayer } from '@/components/show/Reactions'
 import { MatchProgress } from '@/components/show/MatchProgress'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { readRoomIdentity, saveRoomIdentity } from '@/lib/roomIdentity'
+import { leaveRoomUrl } from '@/lib/rejoin'
+import { LeaveRoomDialog } from '@/components/LeaveRoomDialog'
 import { cn } from '@/lib/classnames'
 
 export default function RoomLobbyPage() {
@@ -151,6 +153,11 @@ export default function RoomLobbyPage() {
     if (!canDispatch) return
     room.dispatch(action)
   }
+
+  // Verlassen: im laufenden Spiel erst nachfragen, danach auf die Rejoin-Seite
+  // mit vorbefülltem Code (nicht auf „Raum eröffnen").
+  const [confirmLeave, setConfirmLeave] = useState(false)
+  const leaveRoom = () => navigate(leaveRoomUrl({ code: roomCode, role, stageOnly }))
 
   const copyCode = async () => {
     try {
@@ -394,6 +401,9 @@ export default function RoomLobbyPage() {
 
   return (
     <ScreenLayout variant="stage">
+      {confirmLeave && (
+        <LeaveRoomDialog roomCode={roomCode} onStay={() => setConfirmLeave(false)} onLeave={leaveRoom} />
+      )}
       {myTeamColor && (
         <div
           aria-hidden
@@ -446,7 +456,7 @@ export default function RoomLobbyPage() {
             variant="ghost"
             size="md"
             leading={<ArrowLeft className="h-4 w-4" />}
-            onClick={() => navigate('/room')}
+            onClick={() => (currentPhase === 'playing' ? setConfirmLeave(true) : leaveRoom())}
           >
             Verlassen
           </Button>
@@ -552,6 +562,15 @@ export default function RoomLobbyPage() {
             label="Verbindung"
             message="Wird wiederhergestellt …"
             showSpinner
+            action={
+              <button
+                type="button"
+                onClick={room.reconnectNow}
+                className="min-h-[44px] flex-shrink-0 rounded-lg border border-white/30 bg-white/10 px-3 text-sm font-semibold hover:bg-white/20"
+              >
+                Jetzt verbinden
+              </button>
+            }
           />
         ) : !wsUrl ? (
           <ConnectionToast
@@ -749,7 +768,8 @@ function StatusBadge({ status }: { status: ReturnType<typeof useRoomSync>['statu
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium',
+        // Feste Breite: Statuswechsel („Verbunden" ↔ „Betrete Raum") verschiebt den Header nicht.
+        'inline-flex w-28 items-center justify-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap',
         map.tone,
       )}
     >
@@ -2003,7 +2023,7 @@ function AroundCornerRoomView({
             size="lg"
             variant="secondary"
             onClick={() => send({ type: 'AC_REVEAL_HINT' })}
-            disabled={!canDispatch || remainingHints === 0}
+            disabled={!canDispatch || !isHost || remainingHints === 0}
             className={cn('w-full', isMaster && 'h-16 text-lg')}
           >
             {remainingHints > 0
@@ -2201,7 +2221,10 @@ function FlashRoomView({
             const answer = live.teamAnswers[team.id]
             const isRevealed = live.phase === 'revealed' && question
             const correct = isRevealed && answer === question.correctAnswer
-            const wrong = isRevealed && answer !== null && !correct
+            const wrong = isRevealed && answer !== null && answer !== undefined && !correct
+            // Vor der Auflösung sehen TV und andere Teams nur „eingeloggt" — sonst
+            // schreibt man beim Gegner ab. Das eigene Team sieht seinen Tipp.
+            const hidden = !isRevealed && team.id !== myTeamId
             return (
               <div
                 key={team.id}
@@ -2228,7 +2251,14 @@ function FlashRoomView({
                       isMaster ? 'text-lg' : 'text-xs',
                     )}
                   >
-                    …
+                    {isRevealed ? 'keine Antwort' : '…'}
+                  </span>
+                ) : hidden ? (
+                  <span
+                    data-testid="flash-team-locked"
+                    className={cn('font-mono font-bold text-white', isMaster ? 'text-lg' : 'text-xs')}
+                  >
+                    ✓ eingeloggt
                   </span>
                 ) : (
                   <span
@@ -2260,7 +2290,7 @@ function FlashRoomView({
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {allTeamsAnswered ? 'Auflösen' : 'Auflösen (jederzeit)'}
+          {revealLabel(countMissing(state.round.teams.map((t) => t.id), live.teamAnswers))}
         </Button>
       ) : (
         <Button
@@ -2494,7 +2524,7 @@ function LadderRoomView({
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {allAnswered ? 'Auflösen' : 'Auflösen (jederzeit)'}
+          {revealLabel(countMissing(state.round.teams.map((t) => t.id), live.teamAnswers))}
         </Button>
       ) : (
         <Button
@@ -3610,10 +3640,10 @@ function ExpertsRoomView({
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'EXPERTS_START_ROUND' })}
-          disabled={!canDispatch || !allChosen}
+          disabled={!canDispatch || !isHost || !allChosen}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {allChosen ? 'Runde starten' : 'Warte auf alle Fachgebiete'}
+          {!allChosen ? 'Warte auf alle Fachgebiete' : isHost ? 'Runde starten' : 'Host startet die Runde …'}
         </Button>
       </div>
     )
@@ -4208,7 +4238,7 @@ function YearRoomView({
 
       {(isHost || isMaster) && (
         <Button size="lg" variant="primary" className={cn('w-full', isMaster && 'h-16 text-lg')} disabled={!canDispatch} onClick={() => send({ type: revealed ? 'YEAR_NEXT' : 'YEAR_REVEAL' })}>
-          {!revealed ? 'Auflösen' : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Song'}
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Song'}
         </Button>
       )}
     </div>
@@ -4297,6 +4327,7 @@ function GeoRoomView({
         distances={distances}
         onPick={canPick ? (p) => myTeamId && send({ type: 'GEO_SET_PIN', teamId: myTeamId, lat: p.lat, lon: p.lon }) : undefined}
         aspect={isMaster ? 2 : 4 / 3}
+        resetKey={`${state.currentModeIndex}:${live.currentIndex}`}
       />
 
       {revealed && (
@@ -4348,7 +4379,7 @@ function GeoRoomView({
           disabled={!canDispatch}
           onClick={() => send({ type: revealed ? 'GEO_NEXT' : 'GEO_REVEAL' })}
         >
-          {!revealed ? 'Auflösen' : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Ort'}
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Ort'}
         </Button>
       )}
     </div>
@@ -4491,7 +4522,7 @@ function PictureRoomView({
           onClick={() => send({ type: live.phase === 'answering' ? 'PICTURE_REVEAL' : 'PICTURE_NEXT' })}
         >
           {live.phase === 'answering'
-            ? 'Auflösen'
+            ? revealLabel(state.round.teams.length - answered)
             : live.currentIndex + 1 >= live.totalQuestions
               ? 'Runde beenden'
               : 'Nächstes Bild'}
