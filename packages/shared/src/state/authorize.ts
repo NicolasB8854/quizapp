@@ -26,7 +26,8 @@ export const HOST_ONLY_ACTIONS: ReadonlySet<GameAction['type']> = new Set<GameAc
   'GO_TO_LOBBY', 'INIT_MULTIPLAYER_ROUND', 'START_PLAYING', 'LOBBY_ADVANCE', 'LOBBY_BACK', 'SHUFFLE_PLAYERS',
   'ADD_PLAYER', 'ADD_PLAYER_FROM_LIBRARY', 'REPLACE_PLAYER_FROM_LIBRARY',
   // Bewerten/Aufdecken/Starten ist Show-Runner-Sache, nicht Sache der Spieler.
-  'SPOTLIGHT_MARK_PRIMARY', 'AC_REVEAL_HINT', 'EXPERTS_START_ROUND',
+  'SPOTLIGHT_MARK_PRIMARY', 'AC_REVEAL_HINT', 'EXPERTS_START_ROUND', 'EXPERTS_SET_HOME_GAME',
+  'CD_STEAL_PASS', 'BOARD_STEAL_PASS',
   'FINISH_MODE', 'BACK_TO_SETUP', 'RESTART_MATCH',
   'CD_NEXT_TURN', 'FLASH_REVEAL', 'FLASH_NEXT', 'SPOTLIGHT_NEXT', 'AC_REVEAL_SOLUTION', 'AC_NEXT',
   'SPRINTER_START_NEXT_TEAM', 'LADDER_REVEAL', 'LADDER_NEXT', 'PICTURE_REVEAL', 'PICTURE_NEXT', 'GEO_REVEAL', 'GEO_NEXT', 'GEO_HINT', 'HUM_STEAL', 'HUM_NEXT', 'YEAR_REVEAL', 'YEAR_NEXT', 'BOARD_NEXT', 'DUEL_NEXT', 'ELIM_NEXT', 'EXPERTS_NEXT',
@@ -46,7 +47,7 @@ export function answeringTeamId(state: GameState): string | null {
     if (live.phase === 'steal-answer') {
       return live.kind === 'duel-1v1'
         ? live.duelingTeamIds.find((id) => id !== live.buzzingTeamId) ?? null
-        : getNextTeamId(state.round?.teams ?? [], live.buzzingTeamId)
+        : live.stealTeamId ?? getNextTeamId(state.round?.teams ?? [], live.buzzingTeamId)
     }
   }
   return null
@@ -94,6 +95,7 @@ export function authorizeAction(
 
   switch (action.type) {
     case 'BOARD_BUZZER':
+    case 'LADDER_DECIDE':
     case 'DUEL_BUZZER':
     case 'SPRINTER_REBOUND_BUZZ':
     case 'FLASH_SET_ANSWER':
@@ -117,6 +119,19 @@ export function authorizeAction(
     case 'SET_PLAYER_INTEREST_TAGS':
       // Profilangaben pflegt jede:r nur für sich selbst.
       return action.playerId === me.id ? OK : { ok: false, reason: 'Nur das eigene Profil ist änderbar' }
+    case 'CD_CONFIRM_TOPIC': {
+      // Bestätigen: Team am Zug oder der Host (Timer läuft ab).
+      if (isHost) return OK
+      const team = categoryDuelTeamId(state)
+      return team !== null && team === myTeam ? OK : { ok: false, reason: 'Dein Team ist gerade nicht dran' }
+    }
+    case 'CD_STEAL_ANSWER': {
+      // Stehlen: nur für das eigene Team, nicht für das Team am Zug.
+      const team = categoryDuelTeamId(state)
+      return action.teamId === myTeam && team !== myTeam
+        ? OK
+        : { ok: false, reason: 'Nur andere Teams dürfen stehlen' }
+    }
     case 'CD_PICK_TOPIC':
     case 'CD_SELECT_ANSWER': {
       // Themen-Battle: nur das Team am Zug wählt und antwortet.
@@ -183,8 +198,16 @@ export function authorizeAction(
         live && (live.kind === 'player-spotlight' || live.kind === 'experts') ? live.activePlayerId : null
       return active === me.id ? OK : { ok: false, reason: 'Nur der aktive Spieler antwortet' }
     }
-    case 'SPOTLIGHT_STEAL_ANSWER':
-    case 'EXPERTS_STEAL_ANSWER': {
+    case 'EXPERTS_STEAL_ANSWER':
+    case 'SPOTLIGHT_STEAL_ANSWER': {
+      if (action.type === 'EXPERTS_STEAL_ANSWER' && action.teamId !== undefined) {
+        const live = state.live
+        const active = live && live.kind === 'experts' ? state.round?.players.find((p) => p.id === live.activePlayerId) : null
+        return action.teamId === myTeam && active?.teamId !== myTeam
+          ? OK
+          : { ok: false, reason: 'Nur andere Teams dürfen stehlen' }
+      }
+      // Alte Clients ohne teamId → Rotation wie im Reducer.
       const team = stealTeamId(state)
       return team !== null && team === myTeam
         ? OK

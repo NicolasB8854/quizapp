@@ -1,5 +1,25 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createReducer, INITIAL_STATE, matchPointsForMode, TIEBREAK_MAX_ROUNDS, TIEBREAK_MODES, tiedLeaders, type GameState } from './reducer'
+import {
+  awardedMatchPoints,
+  categoryDuelPoints,
+  CD_PICK_SECONDS,
+  createReducer,
+  DUEL_TOTAL,
+  duelPairIndices,
+  ELIM_TEAM_LIVES,
+  finaleModeIndex,
+  FLASH_SPEED_BONUS,
+  flashSpeedBonus,
+  INITIAL_STATE,
+  LADDER_VALUES,
+  matchPointMultiplier,
+  placementPoints,
+  TIEBREAK_MAX_ROUNDS,
+  TIEBREAK_MODES,
+  tiedLeaders,
+  trailingFirst,
+  type GameState,
+} from './reducer'
 import { getMultipleChoiceByTopic, getTrueFalsePool } from '../lib/questions'
 import type { SkillLevel } from '../types/round'
 import { DEFAULT_AVATAR_LOOK } from '../data/avatarLook'
@@ -45,6 +65,12 @@ function assignPoolRoundRobin(state: GameState): GameState {
     s = reducer(s, { type: 'MOVE_PLAYER_TO_TEAM', playerId: p.id, teamId })
   })
   return s
+}
+
+/** Themen-Battle: Kachel wählen und bestätigen (Welle 2: zweistufig). */
+function cdPick(state: GameState, topic: string): GameState {
+  const picked = reducer(state, { type: 'CD_PICK_TOPIC', topic: topic as never })
+  return reducer(picked, { type: 'CD_CONFIRM_TOPIC' })
 }
 
 function bootIntoPlaying(modeId: 'category-duel' | 'flash'): GameState {
@@ -131,7 +157,7 @@ describe('reducer — Themen-Battle', () => {
     let s = bootIntoPlaying('category-duel')
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const firstTopic = s.live.battleTopics[0]
-    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: firstTopic })
+    s = cdPick(s, firstTopic)
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     expect(s.live.phase).toBe('answering')
     expect(s.live.activeQuestion).not.toBeNull()
@@ -147,13 +173,15 @@ describe('reducer — Themen-Battle', () => {
     let s = bootIntoPlaying('category-duel')
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const firstTopic = s.live.battleTopics[0]
-    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: firstTopic })
+    s = cdPick(s, firstTopic)
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const correctIdx = s.live.correctRenderedIndex
     s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: correctIdx })
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     expect(s.live.phase).toBe('revealed')
-    expect(s.live.scores['team-a']).toBe(s.live.pointsPerQuestion)
+    // Punkte nach Schwierigkeit (300–500).
+    expect(s.live.scores['team-a']).toBe(categoryDuelPoints(s.live.activeQuestion!.difficulty))
+    expect(s.live.scores['team-a']).toBe(s.live.activePoints)
     expect(s.live.scores['team-b']).toBe(0)
   })
 
@@ -161,7 +189,7 @@ describe('reducer — Themen-Battle', () => {
     let s = bootIntoPlaying('category-duel')
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const firstTopic = s.live.battleTopics[0]
-    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: firstTopic })
+    s = cdPick(s, firstTopic)
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const wrongIdx = (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
     s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: wrongIdx })
@@ -174,10 +202,10 @@ describe('reducer — Themen-Battle', () => {
     let s = bootIntoPlaying('category-duel')
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const firstTopic = s.live.battleTopics[0]
-    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: firstTopic })
+    s = cdPick(s, firstTopic)
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const askedId = s.live.activeQuestion!.id
-    s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: 0 })
+    s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: s.live.correctRenderedIndex })
     s = reducer(s, { type: 'CD_NEXT_TURN' })
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     expect(s.live.currentTeamIndex).toBe(1)
@@ -191,12 +219,13 @@ describe('reducer — Themen-Battle', () => {
     let s = bootIntoPlaying('category-duel')
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const firstTopic = s.live.battleTopics[0]
-    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: firstTopic })
+    s = cdPick(s, firstTopic)
     s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: 0 })
+    s = reducer(s, { type: 'CD_STEAL_PASS' })
     s = reducer(s, { type: 'CD_NEXT_TURN' })
     // Zweites CD_PICK_TOPIC auf gleichen Topic → wird ignoriert.
     const before = s.live
-    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: firstTopic })
+    s = cdPick(s, firstTopic)
     expect(s.live).toBe(before)
   })
 
@@ -207,22 +236,101 @@ describe('reducer — Themen-Battle', () => {
     const topics = [...s.live.battleTopics]
 
     for (const t of topics) {
-      s = reducer(s, { type: 'CD_PICK_TOPIC', topic: t })
+      s = cdPick(s, t)
       // Immer richtig → alle Punkte für Team A (Team-Wechsel geschieht in NEXT_TURN).
       const cd = s.live
       if (cd?.kind !== 'category-duel') throw new Error('unreachable')
       s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: cd.correctRenderedIndex })
       s = reducer(s, { type: 'CD_NEXT_TURN' })
     }
-    expect(s.phase).toBe('scoreboard')
-    expect(s.live).toBeNull()
-    // 12 richtige Antworten wandern durch die Teams (alternierend). Genau 6 pro Team.
+    // 12 richtige Antworten, alternierend: 6 pro Team. Platzierungspunkte: das Team
+    // mit mehr Punkten (Schwierigkeit!) bekommt 1, bei Gleichstand beide 1 → Stechen.
     expect(s.results).toHaveLength(1)
-    // Der Match-Punkt geht an das Team mit mehr Punkten (oder keiner bei Gleichstand).
-    // Bei 12 richtigen Antworten und alternierendem Team-Zug: 6 für Team A, 6 für Team B.
-    // Gleichstand → kein Match-Punkt.
-    expect(s.matchPoints['team-a'] ?? 0).toBe(0)
-    expect(s.matchPoints['team-b'] ?? 0).toBe(0)
+    const r = s.results[0]
+    const a = r.scores['team-a']
+    const b = r.scores['team-b']
+    expect(r.matchPointsAwarded).toEqual({ 'team-a': a >= b ? 1 : 0, 'team-b': b >= a ? 1 : 0 })
+    expect(s.phase).toBe(a === b ? 'playing' : 'scoreboard')
+  })
+
+  it('Wahl + Bestätigen: jede:r im Team darf umwählen, erst CONFIRM zieht die Frage', () => {
+    let s = bootIntoPlaying('category-duel')
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    const [t1, t2] = s.live.battleTopics
+    expect(s.live.pickStartedAt).not.toBeNull()
+    expect(s.live.pickSeconds).toBe(CD_PICK_SECONDS)
+    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: t1 })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.phase).toBe('pick-topic')
+    expect(s.live.pendingTopic).toBe(t1)
+    s = reducer(s, { type: 'CD_PICK_TOPIC', topic: t2 })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.pendingTopic).toBe(t2)
+    expect(s.live.activeQuestion).toBeNull()
+    s = reducer(s, { type: 'CD_CONFIRM_TOPIC' })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.phase).toBe('answering')
+    expect(s.live.activeTopic).toBe(t2)
+    expect(s.live.pendingTopic).toBeNull()
+  })
+
+  it('CONFIRM ohne Wahl tut nichts', () => {
+    const s = bootIntoPlaying('category-duel')
+    expect(reducer(s, { type: 'CD_CONFIRM_TOPIC' })).toBe(s)
+  })
+
+  it('Falsch → Steal für die anderen Teams, halbe Punkte, Team am Zug ausgeschlossen', () => {
+    let s = bootIntoPlaying('category-duel')
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    s = cdPick(s, s.live.battleTopics[0])
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    const wrong = (s.live.correctRenderedIndex + 1) % 4
+    const points = s.live.activePoints!
+    s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: wrong })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.phase).toBe('steal')
+    // Team am Zug darf nicht stehlen, die eigene falsche Option zählt nicht.
+    expect(reducer(s, { type: 'CD_STEAL_ANSWER', teamId: 'team-a', renderedIndex: s.live.correctRenderedIndex })).toBe(s)
+    expect(reducer(s, { type: 'CD_STEAL_ANSWER', teamId: 'team-b', renderedIndex: wrong })).toBe(s)
+    s = reducer(s, { type: 'CD_STEAL_ANSWER', teamId: 'team-b', renderedIndex: s.live.correctRenderedIndex })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.phase).toBe('revealed')
+    expect(s.live.stealOutcome).toBe('correct')
+    expect(s.live.scores['team-b']).toBe(Math.floor(points / 2))
+    expect(s.live.scores['team-a']).toBe(0)
+  })
+
+  it('Steal-Pass → revealed ohne Punkte', () => {
+    let s = bootIntoPlaying('category-duel')
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    s = cdPick(s, s.live.battleTopics[0])
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: (s.live.correctRenderedIndex + 1) % 4 })
+    s = reducer(s, { type: 'CD_STEAL_PASS' })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.phase).toBe('revealed')
+    expect(s.live.scores).toEqual({ 'team-a': 0, 'team-b': 0 })
+  })
+
+  it('Schwierigkeit folgt dem wählenden Team, nicht dem Gruppen-Maximum', () => {
+    let s = reducer(INITIAL_STATE, { type: 'SET_MODE_SELECTION', modeIds: ['category-duel'] })
+    s = reducer(s, { type: 'GO_TO_LOBBY' })
+    s = assignPoolRoundRobin(s)
+    // Team B ist Nerd in Medizin, Team A hat das Thema nicht.
+    const bPlayer = s.round!.players.find((p) => p.teamId === 'team-b')!
+    s = reducer(s, { type: 'SET_PLAYER_INTERESTS', playerId: bPlayer.id, interests: [{ topic: 'medizin' as never, level: 5 }] })
+    s = reducer(s, { type: 'START_PLAYING' })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.battleTopics).toContain('medizin')
+    // Team A wählt Team Bs Lieblingsthema → keine Nerd-Frage (Stufe 5) erzwungen.
+    const diffs = new Set<number>()
+    for (let i = 0; i < 6; i++) {
+      vi.spyOn(Math, 'random').mockReturnValue(i / 6)
+      const x = cdPick(s, 'medizin')
+      if (x.live?.kind !== 'category-duel') throw new Error('unreachable')
+      diffs.add(x.live.activeQuestion!.difficulty ?? 0)
+    }
+    expect([...diffs].some((d) => d < 5)).toBe(true)
   })
 })
 
@@ -254,8 +362,33 @@ describe('reducer — Blitzrunde', () => {
     s = reducer(s, { type: 'FLASH_REVEAL' })
     if (s.live?.kind !== 'flash') throw new Error('unreachable')
     expect(s.live.phase).toBe('revealed')
-    expect(s.live.scores['team-a']).toBe(s.live.pointsPerCorrect)
+    // 100 + Tempo-Bonus (sofort getippt → voller Bonus).
+    expect(s.live.scores['team-a']).toBe(s.live.pointsPerCorrect + FLASH_SPEED_BONUS)
+    expect(s.live.lastPoints?.['team-a']).toBe(s.live.pointsPerCorrect + FLASH_SPEED_BONUS)
     expect(s.live.scores['team-b']).toBe(0)
+  })
+
+  it('Tempo-Bonus sinkt mit der Zeit und misst den letzten Tipp', () => {
+    expect(flashSpeedBonus(0)).toBe(50)
+    expect(flashSpeedBonus(5000)).toBe(30)
+    expect(flashSpeedBonus(10_000)).toBe(0)
+    expect(flashSpeedBonus(60_000)).toBe(0)
+    expect(flashSpeedBonus(null)).toBe(0)
+    const now = vi.spyOn(Date, 'now')
+    now.mockReturnValue(1_000_000)
+    let s = bootIntoPlaying('flash')
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    const correct = s.live.activeQuestion!.correctAnswer
+    now.mockReturnValue(1_002_000)
+    s = reducer(s, { type: 'FLASH_SET_ANSWER', teamId: 'team-a', answer: correct })
+    now.mockReturnValue(1_008_000)
+    s = reducer(s, { type: 'FLASH_SET_ANSWER', teamId: 'team-b', answer: !correct })
+    s = reducer(s, { type: 'FLASH_SET_ANSWER', teamId: 'team-b', answer: correct })
+    s = reducer(s, { type: 'FLASH_REVEAL' })
+    now.mockRestore()
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    expect(s.live.scores['team-a']).toBe(140)
+    expect(s.live.scores['team-b']).toBe(110)
   })
 
   it('FLASH_REVEAL geht auch, wenn noch niemand getippt hat', () => {
@@ -279,7 +412,8 @@ describe('reducer — Blitzrunde', () => {
     if (s.live?.kind !== 'flash') throw new Error('unreachable')
 
     expect(s.live.phase).toBe('revealed')
-    expect(s.live.scores['team-a']).toBe(pointsPerCorrect)
+    expect(s.live.scores['team-a']).toBeGreaterThanOrEqual(pointsPerCorrect)
+    expect(s.live.scores['team-a']).toBeLessThanOrEqual(pointsPerCorrect + FLASH_SPEED_BONUS)
     expect(s.live.scores['team-b']).toBe(0)
   })
 
@@ -342,7 +476,7 @@ describe('reducer — Match-Tracker über mehrere Modi', () => {
     if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
     const topics = [...s.live.battleTopics]
     for (const t of topics) {
-      s = reducer(s, { type: 'CD_PICK_TOPIC', topic: t })
+      s = cdPick(s, t)
       if (s.live?.kind !== 'category-duel') break
       s = reducer(s, { type: 'CD_SELECT_ANSWER', renderedIndex: s.live.correctRenderedIndex })
       s = reducer(s, { type: 'CD_NEXT_TURN' })
@@ -881,101 +1015,101 @@ describe('reducer — Elimination (Session N)', () => {
     expect(s.live.scores[active.teamId!]).toBe(points)
   })
 
-  it('ELIM_ANSWER falsch: keine Punkte, Spieler wird beim NEXT eliminiert', () => {
+  /** Antwortet richtig/falsch und geht weiter. */
+  function elimStep(s: GameState, correct: boolean): GameState {
+    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
+    const idx = correct ? s.live.correctRenderedIndex : (s.live.correctRenderedIndex + 1) % 4
+    return reducer(reducer(s, { type: 'ELIM_ANSWER', renderedIndex: idx }), { type: 'ELIM_NEXT' })
+  }
+
+  it('Leben pro Team: Fehler kostet ein Leben, Spieler fliegt nicht sofort raus', () => {
     let s = bootElim()
     if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    const activeId = s.live.activePlayerId!
-    const wrongIdx = (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
-    s = reducer(s, { type: 'ELIM_ANSWER', renderedIndex: wrongIdx })
+    expect(s.live.teamLives).toEqual({ 'team-a': ELIM_TEAM_LIVES, 'team-b': ELIM_TEAM_LIVES })
+    s = elimStep(s, false)
     if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    expect(s.live.lastOutcome).toBe('wrong')
-    // Vor NEXT: noch nicht in eliminatedIds.
-    expect(s.live.eliminatedIds).not.toContain(activeId)
-    s = reducer(s, { type: 'ELIM_NEXT' })
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    expect(s.live.eliminatedIds).toContain(activeId)
+    expect(s.live.teamLives!['team-a']).toBe(ELIM_TEAM_LIVES - 1)
+    expect(s.live.eliminatedIds).toEqual([])
   })
 
-  it('ELIM_NEXT geht zum nächsten nicht-eliminierten Spieler', () => {
+  it('Teams wechseln sich ab, im Team rotieren die Spieler', () => {
     let s = bootElim()
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    const firstId = s.live.activePlayerId!
-    // Erste Antwort richtig, dann NEXT.
-    s = reducer(s, {
-      type: 'ELIM_ANSWER',
-      renderedIndex: s.live.correctRenderedIndex,
-    })
-    s = reducer(s, { type: 'ELIM_NEXT' })
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    expect(s.live.phase).toBe('answering')
-    expect(s.live.currentPlayerIndex).toBe(1)
-    expect(s.live.activePlayerId).not.toBe(firstId)
+    const teamOf = (st: GameState) =>
+      st.round!.players.find((p) => p.id === (st.live as { activePlayerId: string }).activePlayerId)!.teamId
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) {
+      if (s.live?.kind !== 'elimination') throw new Error('unreachable')
+      seen.push(`${teamOf(s)}:${s.live.activePlayerId}`)
+      s = elimStep(s, true)
+    }
+    expect(seen.map((x) => x.split(':')[0])).toEqual(['team-a', 'team-b', 'team-a', 'team-b'])
+    // Zwei verschiedene Spieler pro Team.
+    expect(new Set(seen).size).toBe(4)
   })
 
-  it('Nur noch ein Team steht: phase finished, Bonus fürs überlebende Team', () => {
+  it('Ungleiche Teams: 1er-Team hat genauso viele Leben wie ein 3er-Team', () => {
+    let s = reducer(INITIAL_STATE, { type: 'SET_MODE_SELECTION', modeIds: ['elimination'] })
+    s = reducer(s, { type: 'GO_TO_LOBBY' })
+    const ids = s.round!.players.map((p) => p.id)
+    s = reducer(s, { type: 'MOVE_PLAYER_TO_TEAM', playerId: ids[0], teamId: 'team-a' })
+    for (const id of ids.slice(1)) s = reducer(s, { type: 'MOVE_PLAYER_TO_TEAM', playerId: id, teamId: 'team-b' })
+    s = reducer(s, { type: 'START_PLAYING' })
+    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
+    expect(s.live.teamLives).toEqual({ 'team-a': 3, 'team-b': 3 })
+  })
+
+  it('Nur noch ein Team hat Leben: finished, Bonus + Lebenspunkte fürs überlebende Team', () => {
     let s = bootElim()
     if (s.live?.kind !== 'elimination') throw new Error('unreachable')
     const bonus = s.live.survivorBonus
-    const wrongIdx = (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
-
-    // Die beiden Team-B-Spieler falsch, Team-A-Spieler richtig — alternierend.
-    // Order: A1, B1, A2, B2 (Team-alternierend aus buildEliminationOrder).
-    // Wir wollen: B1 raus, dann B2 raus → nur Team A übrig.
-    // Runde 1: A1 (aktiv) → richtig → NEXT
-    s = reducer(s, {
-      type: 'ELIM_ANSWER',
-      renderedIndex: s.live.correctRenderedIndex,
-    })
-    s = reducer(s, { type: 'ELIM_NEXT' })
-    // Runde 2: B1 → falsch → NEXT
+    // A richtig, B falsch — dreimal.
+    for (let i = 0; i < 3; i++) {
+      s = elimStep(s, true)
+      s = elimStep(s, false)
+    }
     if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    const wrongIdx2 = (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
-    s = reducer(s, { type: 'ELIM_ANSWER', renderedIndex: wrongIdx2 })
-    s = reducer(s, { type: 'ELIM_NEXT' })
-    // Runde 3: A2 → richtig → NEXT
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    s = reducer(s, {
-      type: 'ELIM_ANSWER',
-      renderedIndex: s.live.correctRenderedIndex,
-    })
-    s = reducer(s, { type: 'ELIM_NEXT' })
-    // Runde 4: B2 → falsch → NEXT → nur noch Team A, finished
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    const wrongIdx4 = (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
-    s = reducer(s, { type: 'ELIM_ANSWER', renderedIndex: wrongIdx4 })
-    s = reducer(s, { type: 'ELIM_NEXT' })
-
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    // Fake unused reference to satisfy compiler (wrongIdx above).
-    void wrongIdx
     expect(s.live.phase).toBe('finished')
     expect(s.live.winnerTeamId).toBe('team-a')
-    // Bonus ist im Score enthalten.
-    expect(s.live.scores['team-a']).toBeGreaterThanOrEqual(bonus)
+    expect(s.live.eliminatedIds).toHaveLength(2)
+    // 3 richtige à 100 + 3 Leben à 100 + Bonus.
+    expect(s.live.scores['team-a']).toBe(300 + 300 + bonus)
+    expect(s.live.scores['team-b']).toBe(0)
   })
 
   it('finished-Phase: ELIM_NEXT schließt Modus → scoreboard mit Match-Punkt', () => {
     let s = bootElim()
-    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-    // Setze künstlich phase=finished mit Team A als Sieger via Test-Ablauf oben.
-    // Kürzerer Weg: alle Team-B-Spieler in Folge falsch, alle Team-A richtig.
-    // Aus buildEliminationOrder ist die Reihenfolge A1, B1, A2, B2.
-    // A1 richtig → NEXT → B1 falsch → NEXT → A2 richtig → NEXT → B2 falsch → NEXT → finished
-    for (const outcome of ['correct', 'wrong', 'correct', 'wrong'] as const) {
-      if (s.live?.kind !== 'elimination') throw new Error('unreachable')
-      const idx =
-        outcome === 'correct'
-          ? s.live.correctRenderedIndex
-          : (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
-      s = reducer(s, { type: 'ELIM_ANSWER', renderedIndex: idx })
-      s = reducer(s, { type: 'ELIM_NEXT' })
+    for (let i = 0; i < 3; i++) {
+      s = elimStep(s, true)
+      s = elimStep(s, false)
     }
     if (s.live?.kind !== 'elimination') throw new Error('unreachable')
     expect(s.live.phase).toBe('finished')
-    // Ein weiteres NEXT schließt den Modus.
     s = reducer(s, { type: 'ELIM_NEXT' })
     expect(s.phase).toBe('scoreboard')
     expect(s.matchPoints['team-a']).toBe(1)
+    expect(s.matchPoints['team-b']).toBe(0)
+  })
+
+  it('Zug-Obergrenze: nach 8 Zügen pro Team endet der Modus, Leben zählen', () => {
+    let s = bootElim()
+    for (let i = 0; i < 16; i++) s = elimStep(s, true)
+    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
+    expect(s.live.phase).toBe('finished')
+    expect(s.live.winnerTeamId).toBeNull()
+    expect(s.live.scores).toEqual({ 'team-a': 800 + 300, 'team-b': 800 + 300 })
+  })
+
+  it('Alter State ohne Team-Leben: Leben werden aus stehenden Spielern abgeleitet', () => {
+    let s = bootElim()
+    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
+    const { teamLives: _l, teamOrder: _o, teamTurns: _t, ...legacy } = s.live
+    void _l; void _o; void _t
+    s = { ...s, live: legacy }
+    s = elimStep(s, false)
+    if (s.live?.kind !== 'elimination') throw new Error('unreachable')
+    // Team A hatte 2 stehende Spieler → jetzt 1 Leben.
+    expect(s.live.teamLives).toEqual({ 'team-a': 1, 'team-b': 2 })
+    expect(s.live.phase).toBe('answering')
   })
 })
 
@@ -996,7 +1130,7 @@ describe('reducer — Duell 1:1 (Session M)', () => {
     if (s.live?.kind !== 'duel-1v1') throw new Error('unreachable')
     expect(s.live.phase).toBe('setup-duel')
     expect(s.live.currentIndex).toBe(0)
-    expect(s.live.totalDuels).toBe(5)
+    expect(s.live.totalDuels).toBe(DUEL_TOTAL)
     expect(s.live.duelPlayers).toEqual({ 'team-a': null, 'team-b': null })
     expect(s.live.scores).toEqual({ 'team-a': 0, 'team-b': 0 })
   })
@@ -1052,7 +1186,7 @@ describe('reducer — Duell 1:1 (Session M)', () => {
     expect(s.live.scores['team-a']).toBe(value)
   })
 
-  it('DUEL_ANSWER falsch: geht in steal-answer, dann steal richtig → Gegenteam bekommt volle Punkte', () => {
+  it('DUEL_ANSWER falsch: geht in steal-answer, dann steal richtig → Gegenteam bekommt halbe Punkte', () => {
     let s = bootDuel()
     const [pA, pB] = [
       s.round!.players.find((p) => p.teamId === 'team-a')!,
@@ -1075,7 +1209,7 @@ describe('reducer — Duell 1:1 (Session M)', () => {
     if (s.live?.kind !== 'duel-1v1') throw new Error('unreachable')
     expect(s.live.phase).toBe('revealed')
     expect(s.live.stealOutcome).toBe('correct')
-    expect(s.live.scores['team-b']).toBe(value)
+    expect(s.live.scores['team-b']).toBe(value / 2)
     expect(s.live.scores['team-a']).toBe(0)
   })
 
@@ -1101,12 +1235,12 @@ describe('reducer — Duell 1:1 (Session M)', () => {
     expect(s.live.activeQuestion).toBeNull()
   })
 
-  it('Nach 5 Duellen: FINISH_MODE → scoreboard, Sieger bekommt Match-Punkt', () => {
+  it('Nach allen Duellen: FINISH_MODE → scoreboard, Sieger bekommt Match-Punkt', () => {
     let s = bootDuel()
     const pA = s.round!.players.find((p) => p.teamId === 'team-a')!
     const pB = s.round!.players.find((p) => p.teamId === 'team-b')!
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < DUEL_TOTAL; i++) {
       s = reducer(s, { type: 'DUEL_SET_PLAYER', teamId: 'team-a', playerId: pA.id })
       s = reducer(s, { type: 'DUEL_SET_PLAYER', teamId: 'team-b', playerId: pB.id })
       s = reducer(s, { type: 'DUEL_BUZZER', teamId: 'team-a' })
@@ -1210,7 +1344,7 @@ describe('reducer — Punktejagd (Session L)', () => {
     expect(s.live.scores['team-b']).toBe(0)
   })
 
-  it('BOARD_ANSWER falsch in primary: geht in steal-answer, keine Punkte', () => {
+  it('BOARD_ANSWER falsch in primary: kostet den Zellwert, dann Steal-Buzz für alle anderen', () => {
     let s = bootBoard()
     if (s.live?.kind !== 'category-board') throw new Error('unreachable')
     const t = s.live.boardTopics[0]
@@ -1221,10 +1355,14 @@ describe('reducer — Punktejagd (Session L)', () => {
       (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
     s = reducer(s, { type: 'BOARD_ANSWER', renderedIndex: wrongIdx })
     if (s.live?.kind !== 'category-board') throw new Error('unreachable')
-    expect(s.live.phase).toBe('steal-answer')
+    expect(s.live.phase).toBe('steal-buzz')
     expect(s.live.primaryOutcome).toBe('wrong')
-    expect(s.live.scores['team-a']).toBe(0)
+    expect(s.live.scores['team-a']).toBe(-s.live.cellValues[0])
     expect(s.live.scores['team-b']).toBe(0)
+    // Der Erstbuzzer darf nicht nochmal, niemand will → Pass.
+    expect(reducer(s, { type: 'BOARD_BUZZER', teamId: 'team-a' })).toBe(s)
+    const passed = reducer(s, { type: 'BOARD_STEAL_PASS' })
+    expect(passed.live?.phase).toBe('revealed')
   })
 
   it('BOARD_ANSWER richtig in steal-answer: Gegenteam bekommt volle Punkte', () => {
@@ -1239,13 +1377,34 @@ describe('reducer — Punktejagd (Session L)', () => {
     const wrongIdx = (correctIdx + 1) % s.live.shuffledOptions.length
     // Team A falsch.
     s = reducer(s, { type: 'BOARD_ANSWER', renderedIndex: wrongIdx })
-    // Team B steal richtig.
+    // Team B buzzert den Steal und antwortet richtig.
+    s = reducer(s, { type: 'BOARD_BUZZER', teamId: 'team-b' })
     s = reducer(s, { type: 'BOARD_ANSWER', renderedIndex: correctIdx })
     if (s.live?.kind !== 'category-board') throw new Error('unreachable')
     expect(s.live.phase).toBe('revealed')
     expect(s.live.stealOutcome).toBe('correct')
-    expect(s.live.scores['team-a']).toBe(0)
+    expect(s.live.stealTeamId).toBe('team-b')
+    expect(s.live.scores['team-a']).toBe(-value)
     expect(s.live.scores['team-b']).toBe(value)
+  })
+
+  it('Steal falsch kostet den Stehlenden ebenfalls den Zellwert', () => {
+    let s = bootBoard()
+    if (s.live?.kind !== 'category-board') throw new Error('unreachable')
+    s = reducer(s, { type: 'BOARD_PICK_CELL', topic: s.live.boardTopics[0], valueIndex: 1 })
+    s = reducer(s, { type: 'BOARD_BUZZER', teamId: 'team-a' })
+    if (s.live?.kind !== 'category-board') throw new Error('unreachable')
+    const wrong = (s.live.correctRenderedIndex + 1) % 4
+    s = reducer(s, { type: 'BOARD_ANSWER', renderedIndex: wrong })
+    s = reducer(s, { type: 'BOARD_BUZZER', teamId: 'team-b' })
+    s = reducer(s, { type: 'BOARD_ANSWER', renderedIndex: wrong })
+    if (s.live?.kind !== 'category-board') throw new Error('unreachable')
+    expect(s.live.scores).toEqual({ 'team-a': -200, 'team-b': -200 })
+  })
+
+  it('Reihen-Schwierigkeit steigt pro Zeile', async () => {
+    const { BOARD_LEVELS } = await import('./reducer')
+    expect(BOARD_LEVELS).toEqual([2, 3, 4, 5])
   })
 
   it('BOARD_NEXT: playedCells++, Wahlrecht wechselt zum Gegenteam', () => {
@@ -1292,7 +1451,7 @@ describe('reducer — Punktejagd (Session L)', () => {
   })
 })
 
-describe('reducer — Alles oder Nichts (Session K)', () => {
+describe('reducer — Alles oder Nichts (Welle 2: sichern oder weiterspielen)', () => {
   function bootLadder(): ReturnType<typeof reducer> {
     let s = reducer(INITIAL_STATE, {
       type: 'SET_MODE_SELECTION',
@@ -1303,104 +1462,93 @@ describe('reducer — Alles oder Nichts (Session K)', () => {
     s = reducer(s, { type: 'START_PLAYING' })
     return s
   }
+  const L = (s: GameState) => {
+    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
+    return s.live
+  }
+  /** Beide Teams tippen (richtig/falsch/nichts) und es wird aufgelöst. */
+  function answer(s: GameState, a: boolean | null, b: boolean | null): GameState {
+    const live = L(s)
+    const idx = (ok: boolean) => (ok ? live.correctRenderedIndex : (live.correctRenderedIndex + 1) % 4)
+    if (a !== null) s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-a', renderedIndex: idx(a) })
+    if (b !== null) s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-b', renderedIndex: idx(b) })
+    return reducer(s, { type: 'LADDER_REVEAL' })
+  }
 
-  it('START_PLAYING initialisiert Ladder mit 5 Stufen und erster Frage', () => {
+  it('START_PLAYING: 5 Stufen, ausbalancierte Leiter, alle spielen, Topf leer', () => {
     const s = bootLadder()
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    expect(s.live.phase).toBe('answering')
-    expect(s.live.currentIndex).toBe(0)
-    expect(s.live.totalQuestions).toBe(5)
-    expect(s.live.ladder).toEqual([200, 500, 1000, 2500, 5000])
-    expect(s.live.activeQuestion).not.toBeNull()
-    expect(s.live.teamAnswers).toEqual({ 'team-a': null, 'team-b': null })
-    expect(s.live.scores).toEqual({ 'team-a': 0, 'team-b': 0 })
+    const live = L(s)
+    expect(live.phase).toBe('answering')
+    expect(live.totalQuestions).toBe(5)
+    expect(live.ladder).toEqual([...LADDER_VALUES])
+    // Die letzte Stufe dominiert nicht mehr: weniger als die vier davor zusammen.
+    expect(live.ladder[4]).toBeLessThan(live.ladder.slice(0, 4).reduce((a, b) => a + b, 0))
+    expect(live.status).toEqual({ 'team-a': 'playing', 'team-b': 'playing' })
+    expect(live.pot).toEqual({ 'team-a': 0, 'team-b': 0 })
   })
 
-  it('LADDER_SET_ANSWER speichert die Wahl pro Team', () => {
-    let s = bootLadder()
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    s = reducer(s, {
-      type: 'LADDER_SET_ANSWER',
-      teamId: 'team-a',
-      renderedIndex: 2,
-    })
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    expect(s.live.teamAnswers['team-a']).toBe(2)
-    expect(s.live.teamAnswers['team-b']).toBeNull()
-  })
-
-  it('LADDER_REVEAL geht jederzeit — fehlende Teams zählen als keine Antwort', () => {
-    let s = bootLadder()
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    const correctIdx = s.live.correctRenderedIndex
-    s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-a', renderedIndex: correctIdx })
-    s = reducer(s, { type: 'LADDER_REVEAL' })
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    expect(s.live.phase).toBe('revealed')
-    expect(s.live.scores['team-a']).toBe(s.live.ladder[0])
-    expect(s.live.scores['team-b']).toBe(0)
-  })
-
-  it('LADDER_REVEAL verteilt den Stufen-Wert pro richtiger Antwort', () => {
-    let s = bootLadder()
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    const correctIdx = s.live.correctRenderedIndex
-    const value = s.live.ladder[0]
-
-    s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-a', renderedIndex: correctIdx })
-    s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-b', renderedIndex: correctIdx })
-    s = reducer(s, { type: 'LADDER_REVEAL' })
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    expect(s.live.phase).toBe('revealed')
-    expect(s.live.scores['team-a']).toBe(value)
-    expect(s.live.scores['team-b']).toBe(value)
-  })
-
-  it('LADDER_NEXT geht zur nächsten Stufe und resettet Team-Antworten', () => {
-    let s = bootLadder()
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    const firstQuestionId = s.live.activeQuestion!.id
-
-    s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-a', renderedIndex: 0 })
-    s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-b', renderedIndex: 0 })
-    s = reducer(s, { type: 'LADDER_REVEAL' })
+  it('Richtig füllt den Topf, falsch/keine Antwort ist raus — gesichert wird erst bei NEXT', () => {
+    let s = answer(bootLadder(), true, null)
+    expect(L(s).pot).toEqual({ 'team-a': LADDER_VALUES[0], 'team-b': 0 })
+    expect(L(s).status).toEqual({ 'team-a': 'playing', 'team-b': 'out' })
+    expect(L(s).scores).toEqual({ 'team-a': 0, 'team-b': 0 })
+    // Raus-Team darf nicht mehr tippen oder entscheiden.
+    expect(reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-b', choice: 'risk' })).toBe(s)
+    s = reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-a', choice: 'risk' })
     s = reducer(s, { type: 'LADDER_NEXT' })
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    expect(s.live.currentIndex).toBe(1)
-    expect(s.live.phase).toBe('answering')
-    expect(s.live.teamAnswers).toEqual({ 'team-a': null, 'team-b': null })
-    expect(s.live.usedQuestionIds).toContain(firstQuestionId)
-    expect(s.live.activeQuestion?.id).not.toBe(firstQuestionId)
+    expect(L(s).currentIndex).toBe(1)
+    expect(L(s).pot!['team-a']).toBe(LADDER_VALUES[0])
+    expect(reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-b', renderedIndex: 0 })).toBe(s)
   })
 
-  it('LADDER_NEXT vor revealed ist no-op', () => {
-    let s = bootLadder()
-    const before = s.live
+  it('Sichern: Topf wird zu Punkten, das Team steigt aus; ohne Entscheidung wird gesichert', () => {
+    let s = answer(bootLadder(), true, true)
+    s = reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-a', choice: 'bank' })
+    // team-b entscheidet nicht → sichert automatisch.
     s = reducer(s, { type: 'LADDER_NEXT' })
-    expect(s.live).toBe(before)
+    // Niemand spielt mehr → Modus vorbei, Gleichstand 100:100 → beide 1 Punkt → Stechen.
+    expect(s.results[0].scores).toEqual({ 'team-a': LADDER_VALUES[0], 'team-b': LADDER_VALUES[0] })
   })
 
-  it('Nach 5 Stufen: Team mit mehr Punkten bekommt Match-Punkt', () => {
+  it('Weiterspielen und dann falsch: ungesicherter Topf ist weg', () => {
+    let s = answer(bootLadder(), true, true)
+    s = reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-a', choice: 'risk' })
+    s = reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-b', choice: 'bank' })
+    s = reducer(s, { type: 'LADDER_NEXT' })
+    expect(L(s).status).toEqual({ 'team-a': 'playing', 'team-b': 'banked' })
+    expect(L(s).scores['team-b']).toBe(LADDER_VALUES[0])
+    s = answer(s, false, null)
+    expect(L(s).pot!['team-a']).toBe(0)
+    expect(L(s).status!['team-a']).toBe('out')
+    s = reducer(s, { type: 'LADDER_NEXT' })
+    expect(s.results[0].scores).toEqual({ 'team-a': 0, 'team-b': LADDER_VALUES[0] })
+    expect(s.matchPoints).toEqual({ 'team-a': 0, 'team-b': 1 })
+  })
+
+  it('Bis zum Ende riskiert: nach der letzten Stufe wird automatisch gesichert', () => {
     let s = bootLadder()
-    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-    const total = s.live.totalQuestions
-    for (let i = 0; i < total; i++) {
-      if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
-      const correctIdx = s.live.correctRenderedIndex
-      const wrongIdx = (correctIdx + 1) % s.live.shuffledOptions.length
-      // Team A immer richtig, Team B immer falsch.
-      s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-a', renderedIndex: correctIdx })
-      s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-b', renderedIndex: wrongIdx })
-      s = reducer(s, { type: 'LADDER_REVEAL' })
+    for (let i = 0; i < 5; i++) {
+      s = answer(s, true, i < 4)
+      if (i < 4) {
+        s = reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-a', choice: 'risk' })
+        s = reducer(s, { type: 'LADDER_DECIDE', teamId: 'team-b', choice: 'risk' })
+      } else {
+        expect(L(s).status!['team-a']).toBe('banked')
+        expect(L(s).scores['team-a']).toBe(LADDER_VALUES.reduce((a, b) => a + b, 0))
+      }
       s = reducer(s, { type: 'LADDER_NEXT' })
     }
     expect(s.phase).toBe('scoreboard')
-    expect(s.matchPoints['team-a']).toBe(1)
-    expect(s.matchPoints['team-b'] ?? 0).toBe(0)
-    // Team A hat alle 5 Stufen abgeräumt: 200 + 500 + 1000 + 2500 + 5000 = 9200.
-    const finalResult = s.results[0]
-    expect(finalResult?.scores['team-a']).toBe(9200)
-    expect(finalResult?.scores['team-b']).toBe(0)
+    expect(s.results[0].scores).toEqual({ 'team-a': 1900, 'team-b': 0 })
+  })
+
+  it('Alter State ohne Topf/Status läuft weiter', () => {
+    let s = bootLadder()
+    const { pot: _p, status: _s, decisions: _d, ...legacy } = L(s)
+    void _p; void _s; void _d
+    s = { ...s, live: legacy }
+    s = answer(s, true, false)
+    expect(L(s).pot).toEqual({ 'team-a': LADDER_VALUES[0], 'team-b': 0 })
   })
 })
 
@@ -1683,7 +1831,7 @@ describe('reducer — Difficulty-Match (Session H)', () => {
     const counts: Record<number, number> = { 2: 0, 3: 0, 4: 0, 5: 0 }
     // film hat je genau 1 Frage pro Difficulty im Bestand → gute Verteilungs-Basis.
     for (let i = 0; i < 200; i++) {
-      const s = reducer(base, { type: 'CD_PICK_TOPIC', topic: 'film' })
+      const s = cdPick(base, 'film')
       if (s.live?.kind !== 'category-duel') continue
       const q = s.live.activeQuestion
       if (q) if (q.difficulty !== undefined) counts[q.difficulty] = (counts[q.difficulty] ?? 0) + 1
@@ -1691,277 +1839,50 @@ describe('reducer — Difficulty-Match (Session H)', () => {
     expect(counts[4]).toBeGreaterThan(counts[2])
   })
 
-  it('Spotlight bevorzugt schwere Fragen für nerd-Spieler', () => {
-    vi.restoreAllMocks()
-    let base = reducer(INITIAL_STATE, {
-      type: 'SET_MODE_SELECTION',
-      modeIds: ['player-spotlight'],
-    })
-    base = reducer(base, { type: 'GO_TO_LOBBY' })
-    base = assignPoolRoundRobin(base)
-    const p = base.round!.players.find((p) => p.teamId === 'team-a')!
-    base = reducer(base, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [{ topic: 'film' as never, level: 5 }],
-    })
-
-    const counts: Record<number, number> = { 2: 0, 3: 0, 4: 0, 5: 0 }
-    for (let i = 0; i < 200; i++) {
-      const s = reducer(base, { type: 'START_PLAYING' })
-      if (s.live?.kind !== 'player-spotlight') continue
-      const q = s.live.activeQuestion
-      if (q) if (q.difficulty !== undefined) counts[q.difficulty] = (counts[q.difficulty] ?? 0) + 1
-    }
-    expect(counts[4]).toBeGreaterThan(counts[2])
-  })
-
-  it('Spotlight bevorzugt leichte Fragen für bisschen-Spieler', () => {
-    vi.restoreAllMocks()
-    let base = reducer(INITIAL_STATE, {
-      type: 'SET_MODE_SELECTION',
-      modeIds: ['player-spotlight'],
-    })
-    base = reducer(base, { type: 'GO_TO_LOBBY' })
-    base = assignPoolRoundRobin(base)
-    const p = base.round!.players.find((p) => p.teamId === 'team-a')!
-    base = reducer(base, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [{ topic: 'film' as never, level: 2 }],
-    })
-
-    const counts: Record<number, number> = { 2: 0, 3: 0, 4: 0, 5: 0 }
-    for (let i = 0; i < 200; i++) {
-      const s = reducer(base, { type: 'START_PLAYING' })
-      if (s.live?.kind !== 'player-spotlight') continue
-      const q = s.live.activeQuestion
-      if (q) if (q.difficulty !== undefined) counts[q.difficulty] = (counts[q.difficulty] ?? 0) + 1
-    }
-    expect(counts[2]).toBeGreaterThan(counts[4])
-  })
 })
 
-describe('reducer — Heimspiel / Player Spotlight (Session G)', () => {
-  function bootSpotlight(): ReturnType<typeof reducer> {
-    let s = reducer(INITIAL_STATE, {
-      type: 'SET_MODE_SELECTION',
-      modeIds: ['player-spotlight'],
-    })
+describe('reducer — Heimspiel als Option der Fachrunde (Welle 2)', () => {
+  function bootWith(modeId: 'experts' | 'player-spotlight', interests = true): GameState {
+    let s = reducer(INITIAL_STATE, { type: 'SET_MODE_SELECTION', modeIds: ['experts'] })
     s = reducer(s, { type: 'GO_TO_LOBBY' })
-    // Session S: erst Team-Zuordnung, dann können Tests Interests pro Team-Slot setzen.
     s = assignPoolRoundRobin(s)
-    return s
+    if (interests) {
+      const [p0, p1] = s.round!.players
+      s = reducer(s, { type: 'SET_PLAYER_INTERESTS', playerId: p0.id, interests: [{ topic: 'film' as never, level: 2 }, { topic: 'medizin' as never, level: 5 }] })
+      s = reducer(s, { type: 'SET_PLAYER_INTERESTS', playerId: p1.id, interests: [{ topic: 'sport' as never, level: 3 }] })
+    }
+    // Gespeicherter Raum mit alter ID: gameModes direkt setzen.
+    s = { ...s, round: { ...s.round!, gameModes: [modeId] } }
+    return reducer(s, { type: 'START_PLAYING' })
   }
 
-  it('leere Interessen → Modus startet im empty-State und ist per NEXT übersprungbar', () => {
-    let s = bootSpotlight()
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.phase).toBe('empty')
-    expect(s.live.playerOrder).toHaveLength(0)
-
-    // NEXT im empty-State → FINISH_MODE → Single-Modus-Setup → scoreboard.
-    s = reducer(s, { type: 'SPOTLIGHT_NEXT' })
-    expect(s.phase).toBe('scoreboard')
+  it('alte ID player-spotlight startet die Fachrunde mit Heimspiel und Fächern aus dem Profil', () => {
+    const s = bootWith('player-spotlight')
+    if (s.live?.kind !== 'experts') throw new Error('unreachable')
+    expect(s.live.homeGame).toBe(true)
+    const [p0, p1, p2] = s.round!.players
+    expect(s.live.expertise[p0.id]).toBe('medizin') // stärkstes Interesse
+    expect(s.live.expertise[p1.id]).toBe('sport')
+    expect(s.live.expertise[p2.id]).toBeNull() // ohne Interessen: selbst wählen
   })
 
-  it('Spielerreihenfolge alterniert zwischen den Teams', () => {
-    let s = bootSpotlight()
-    // Alle vier Spieler bekommen ein Interesse.
-    const [pA1, pA2, pB1, pB2] = s.round!.players
-    for (const p of [pA1, pA2, pB1, pB2]) {
-      s = reducer(s, {
-        type: 'SET_PLAYER_INTERESTS',
-        playerId: p.id,
-        interests: [gut('medizin')],
-      })
-    }
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-
-    // Order: A1, B1, A2, B2 (Team-Alternierung).
-    expect(s.live.playerOrder).toEqual([pA1.id, pB1.id, pA2.id, pB2.id])
-    expect(s.live.activePlayerId).toBe(pA1.id)
+  it('EXPERTS_SET_HOME_GAME übernimmt die Profil-Fächer im Setup', () => {
+    let s = bootWith('experts')
+    if (s.live?.kind !== 'experts') throw new Error('unreachable')
+    expect(s.live.homeGame).toBe(false)
+    expect(Object.values(s.live.expertise).every((t) => t === null)).toBe(true)
+    s = reducer(s, { type: 'EXPERTS_SET_HOME_GAME', enabled: true })
+    if (s.live?.kind !== 'experts') throw new Error('unreachable')
+    expect(s.live.homeGame).toBe(true)
+    expect(s.live.expertise[s.round!.players[0].id]).toBe('medizin')
   })
 
-  it('MARK_PRIMARY correct: aktives Team bekommt volle Punkte, Reveal-Phase', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [gut('medizin')],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    const before = s.live.scores['team-a']
-    const points = s.live.pointsPerCorrect
-
-    s = reducer(s, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.phase).toBe('revealed')
-    expect(s.live.primaryOutcome).toBe('correct')
-    expect(s.live.scores['team-a']).toBe(before + points)
-    expect(s.live.scores['team-b']).toBe(0)
-  })
-
-  it('PRIMARY_ANSWER: aktiver Spieler tippt, Auswertung ohne Master', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, { type: 'SET_PLAYER_INTERESTS', playerId: p.id, interests: [gut('medizin')] })
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    const points = s.live.pointsPerCorrect
-    const right = s.live.correctRenderedIndex
-    const correct = reducer(s, { type: 'SPOTLIGHT_PRIMARY_ANSWER', renderedIndex: right })
-    if (correct.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(correct.live.phase).toBe('revealed')
-    expect(correct.live.scores['team-a']).toBe(points)
-    expect(correct.live.primaryRenderedIndex).toBe(right)
-    const wrong = reducer(s, { type: 'SPOTLIGHT_PRIMARY_ANSWER', renderedIndex: (right + 1) % 4 })
-    if (wrong.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(wrong.live.phase).toBe('steal')
-  })
-
-  it('MARK_PRIMARY wrong: geht in steal-Phase, Punkte kommen erst nach STEAL_ANSWER', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [gut('medizin')],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    s = reducer(s, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'wrong' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.phase).toBe('steal')
-    expect(s.live.primaryOutcome).toBe('wrong')
-    expect(s.live.scores['team-a']).toBe(0)
-    expect(s.live.scores['team-b']).toBe(0)
-  })
-
-  it('STEAL_ANSWER richtig: Gegenteam bekommt halbe Punkte', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [gut('medizin')],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    const correctIdx = s.live.correctRenderedIndex
-    const halfPoints = Math.floor(s.live.pointsPerCorrect / 2)
-
-    s = reducer(s, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'wrong' })
-    s = reducer(s, { type: 'SPOTLIGHT_STEAL_ANSWER', renderedIndex: correctIdx })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.phase).toBe('revealed')
-    expect(s.live.stealOutcome).toBe('correct')
-    expect(s.live.scores['team-a']).toBe(0)
-    expect(s.live.scores['team-b']).toBe(halfPoints)
-  })
-
-  it('STEAL_ANSWER falsch: keine Punkte für niemanden', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [gut('medizin')],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    const wrongIdx =
-      (s.live.correctRenderedIndex + 1) % s.live.shuffledOptions.length
-
-    s = reducer(s, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'wrong' })
-    s = reducer(s, { type: 'SPOTLIGHT_STEAL_ANSWER', renderedIndex: wrongIdx })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.stealOutcome).toBe('wrong')
-    expect(s.live.scores['team-a']).toBe(0)
-    expect(s.live.scores['team-b']).toBe(0)
-  })
-
-  it('NEXT ohne revealed-Phase ist no-op', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [gut('medizin')],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    const before = s.live
-    s = reducer(s, { type: 'SPOTLIGHT_NEXT' })
-    expect(s.live).toBe(before)
-  })
-
-  it('NEXT geht zum nächsten Spieler mit dessen Topic', () => {
-    let s = bootSpotlight()
-    const [pA1, , pB1] = s.round!.players
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: pA1.id,
-      interests: [gut('medizin')],
-    })
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: pB1.id,
-      interests: [gut('film')],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    // A1 → wissenschaft → Frage. Richtig markieren, dann NEXT → B1 → film.
-    s = reducer(s, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' })
-    s = reducer(s, { type: 'SPOTLIGHT_NEXT' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.currentIndex).toBe(1)
-    expect(s.live.activePlayerId).toBe(pB1.id)
-    expect(s.live.activeTopic).toBe('film')
-    expect(s.live.phase).toBe('primary')
-  })
-
-  it('Nach letztem Spieler: FINISH_MODE → scoreboard bei Single-Modus', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [gut('medizin')],
-    })
-    // Nur ein Spieler mit Interesse — Order-Länge = 1.
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    expect(s.live.playerOrder).toHaveLength(1)
-
-    s = reducer(s, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' })
-    s = reducer(s, { type: 'SPOTLIGHT_NEXT' })
-    expect(s.phase).toBe('scoreboard')
-    expect(s.matchPoints['team-a']).toBe(1)
-  })
-
-  it('pickTopicForPlayer respektiert höchstes Level bei mehreren Interessen', () => {
-    let s = bootSpotlight()
-    const p = s.round!.players.find((p) => p.teamId === 'team-a')!
-    s = reducer(s, {
-      type: 'SET_PLAYER_INTERESTS',
-      playerId: p.id,
-      interests: [
-        { topic: 'film' as never, level: 2 },
-        { topic: 'medizin' as never, level: 5 },
-        { topic: 'musik' as never, level: 3 },
-      ],
-    })
-    s = reducer(s, { type: 'START_PLAYING' })
-    if (s.live?.kind !== 'player-spotlight') throw new Error('unreachable')
-    // 'medizin' hat 'nerd' und sollte gewählt werden.
-    expect(s.live.activeTopic).toBe('medizin')
+  it('SET_MODE_SELECTION bildet player-spotlight auf experts ab', () => {
+    const sel = reducer(INITIAL_STATE, { type: 'SET_MODE_SELECTION', modeIds: ['player-spotlight', 'experts', 'flash'] })
+    expect(sel.draft.selectedModes).toEqual(['experts', 'flash'])
   })
 })
 
-// Wir referenzieren getMultipleChoiceByTopic hier nur, damit der Import nicht
-// als unused verworfen wird — der Sanity-Check am Pool ist trotzdem sinnvoll.
 describe('reducer — Sanity', () => {
   it('Alle Themen-Battle-Topics haben mindestens eine Frage im Katalog', () => {
     const topics = [
@@ -2113,9 +2034,11 @@ describe('reducer — CD_NEXT_TURN modulo N (Session R)', () => {
       // Nimm irgendeinen ungespielten Topic aus den vorausgewählten battleTopics.
       const usedSet = new Set(live.usedTopics)
       const nextTopic = live.battleTopics.find((t) => !usedSet.has(t))!
-      let next = reducer(state, { type: 'CD_PICK_TOPIC', topic: nextTopic })
-      // Antwort abgeben (erste Option).
-      next = reducer(next, { type: 'CD_SELECT_ANSWER', renderedIndex: 0 })
+      let next = cdPick(state, nextTopic)
+      // Antwort abgeben (richtig, sonst käme erst der Steal).
+      if (next.live?.kind === 'category-duel') {
+        next = reducer(next, { type: 'CD_SELECT_ANSWER', renderedIndex: next.live.correctRenderedIndex })
+      }
       // Weiter.
       return reducer(next, { type: 'CD_NEXT_TURN' })
     }
@@ -2135,63 +2058,70 @@ describe('reducer — CD_NEXT_TURN modulo N (Session R)', () => {
   })
 })
 
-describe('reducer — FINISH_MODE dynamischer Winner (Session R)', () => {
-  it('bei 3 Teams: Team mit strict max Score bekommt Match-Punkt', () => {
-    // Setup: flash-Modus mit 3 Teams. Wir manipulieren die scores direkt, damit
-    // wir das Ende schnell provozieren können.
-    let s = bootPlayingWithTeams(3, 'flash')
+describe('reducer — Platzierungspunkte (Welle 2)', () => {
+  function finish(count: 2 | 3 | 4, scores: Record<string, number>): GameState {
+    const s = bootPlayingWithTeams(count, 'flash')
     if (s.live?.kind !== 'flash') throw new Error('expected flash live')
+    return reducer({ ...s, live: { ...s.live, scores } }, { type: 'FINISH_MODE' })
+  }
 
-    // Wir schleusen einen Score-Zustand ein: A=300, B=100, C=200.
-    s = {
-      ...s,
-      live: {
-        ...s.live,
-        scores: { 'team-a': 300, 'team-b': 100, 'team-c': 200 },
-      },
-    }
-
-    const after = reducer(s, { type: 'FINISH_MODE' })
-    // A gewinnt strikt → +1 Match-Punkt.
-    expect(after.matchPoints['team-a']).toBe(1)
-    expect(after.matchPoints['team-b'] ?? 0).toBe(0)
-    expect(after.matchPoints['team-c'] ?? 0).toBe(0)
+  it('placementPoints: n−1 … 0, Gleichstand teilt die höhere Platzierung', () => {
+    expect(placementPoints({ a: 5, b: 3 }, ['a', 'b'])).toEqual({ a: 1, b: 0 })
+    expect(placementPoints({ a: 3, b: 5, c: 1 }, ['a', 'b', 'c'])).toEqual({ a: 1, b: 2, c: 0 })
+    expect(placementPoints({ a: 1, b: 5, c: 2, d: 3 }, ['a', 'b', 'c', 'd'])).toEqual({ a: 0, b: 3, c: 1, d: 2 })
+    expect(placementPoints({ a: 2, b: 2, c: 1 }, ['a', 'b', 'c'])).toEqual({ a: 2, b: 2, c: 0 })
+    expect(placementPoints({ a: 4, b: 2, c: 2, d: 0 }, ['a', 'b', 'c', 'd'])).toEqual({ a: 3, b: 2, c: 2, d: 0 })
   })
 
-  it('bei 3 Teams mit Gleichstand vergibt keinen Match-Punkt', () => {
-    let s = bootPlayingWithTeams(3, 'flash')
-    if (s.live?.kind !== 'flash') throw new Error('expected flash live')
-
-    // Gleichstand: 2 Teams gleichauf.
-    s = {
-      ...s,
-      live: {
-        ...s.live,
-        scores: { 'team-a': 200, 'team-b': 200, 'team-c': 100 },
-      },
-    }
-
-    const after = reducer(s, { type: 'FINISH_MODE' })
-    // Kein strict-max → kein Match-Punkt.
-    for (const teamId of ['team-a', 'team-b', 'team-c']) {
-      expect(after.matchPoints[teamId] ?? 0).toBe(0)
-    }
+  it('3 Teams: 2/1/0 und Ergebnis speichert die vergebenen Punkte', () => {
+    const after = finish(3, { 'team-a': 300, 'team-b': 100, 'team-c': 200 })
+    expect(after.matchPoints).toEqual({ 'team-a': 2, 'team-b': 0, 'team-c': 1 })
+    expect(after.results[0].matchPointsAwarded).toEqual({ 'team-a': 2, 'team-b': 0, 'team-c': 1 })
+    expect(after.results[0].winnerTeamId).toBe('team-a')
   })
 
-  it('bei 4 Teams: klarer Sieger bekommt Match-Punkt', () => {
-    let s = bootPlayingWithTeams(4, 'flash')
-    if (s.live?.kind !== 'flash') throw new Error('expected flash live')
+  it('3 Teams mit Gleichstand oben: beide 2, Dritter 0', () => {
+    const after = finish(3, { 'team-a': 200, 'team-b': 200, 'team-c': 100 })
+    expect(after.results[0].matchPointsAwarded).toEqual({ 'team-a': 2, 'team-b': 2, 'team-c': 0 })
+    expect(after.results[0].winnerTeamId).toBeUndefined()
+  })
 
-    s = {
-      ...s,
-      live: {
-        ...s.live,
-        scores: { 'team-a': 100, 'team-b': 500, 'team-c': 200, 'team-d': 300 },
-      },
-    }
+  it('4 Teams: 3/2/1/0', () => {
+    const after = finish(4, { 'team-a': 100, 'team-b': 500, 'team-c': 200, 'team-d': 300 })
+    expect(after.results[0].matchPointsAwarded).toEqual({ 'team-a': 0, 'team-b': 3, 'team-c': 1, 'team-d': 2 })
+  })
 
-    const after = reducer(s, { type: 'FINISH_MODE' })
-    expect(after.matchPoints['team-b']).toBe(1)
+  it('Niemand hat gepunktet → keine Match-Punkte (übersprungener Modus)', () => {
+    const after = finish(2, { 'team-a': 0, 'team-b': 0 })
+    expect(after.matchPoints).toEqual({ 'team-a': 0, 'team-b': 0 })
+    expect(after.phase).toBe('scoreboard')
+  })
+
+  it('Rückstand startet im nächsten Modus (trailingFirst)', () => {
+    const teams = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as never[]
+    expect(trailingFirst(teams, { a: 3, b: 1, c: 1 }).map((t: { id: string }) => t.id)).toEqual(['b', 'c', 'a'])
+    // Themen-Battle nach Blitzrunde: Team B lag hinten → wählt zuerst.
+    let s = reducer(INITIAL_STATE, { type: 'SET_MODE_SELECTION', modeIds: ['flash', 'category-duel', 'category-board'] })
+    s = reducer(s, { type: 'GO_TO_LOBBY' })
+    s = assignPoolRoundRobin(s)
+    s = reducer(s, { type: 'START_PLAYING' })
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    s = reducer({ ...s, live: { ...s.live, scores: { 'team-a': 500, 'team-b': 100 } } }, { type: 'FINISH_MODE' })
+    if (s.live?.kind !== 'category-duel') throw new Error('unreachable')
+    expect(s.live.currentTeamIndex).toBe(1)
+    // Punktejagd danach: jetzt liegt B (0+?) — wir setzen B vorn, A wählt zuerst.
+    s = reducer({ ...s, live: { ...s.live, scores: { 'team-a': 0, 'team-b': 900 } } }, { type: 'FINISH_MODE' })
+    expect(s.matchPoints).toEqual({ 'team-a': 1, 'team-b': 1 })
+    if (s.live?.kind !== 'category-board') throw new Error('unreachable')
+    expect(s.live.cellPickerTeamId).toBe('team-a')
+  })
+
+  it('awardedMatchPoints liest alte Ergebnisse (Sieger +1, Finale +2)', () => {
+    const modes = ['flash', 'flash', 'flash'] as const
+    expect(awardedMatchPoints({ gameModeId: 'flash', scores: {}, winnerTeamId: 'a', questionsUsed: [] }, 2, modes)).toEqual({ a: 2 })
+    expect(awardedMatchPoints({ gameModeId: 'flash', scores: {}, winnerTeamId: 'a', questionsUsed: [] }, 0, modes)).toEqual({ a: 1 })
+    expect(awardedMatchPoints({ gameModeId: 'around-corner', scores: {}, winnerTeamId: 'a', questionsUsed: [] }, 0, modes)).toEqual({})
+    expect(awardedMatchPoints({ gameModeId: 'flash', scores: {}, questionsUsed: [], matchPointsAwarded: { a: 3, b: 0 } }, 0, modes)).toEqual({ a: 3, b: 0 })
   })
 })
 
@@ -2203,6 +2133,19 @@ describe('reducer — Duell 1:1 Rotation bei 3+ Teams (Session R)', () => {
 
     // Initial: erste Rotation.
     expect(s.live.duelingTeamIds).toEqual(['team-a', 'team-b'])
+  })
+
+  it('jedes Team duelliert gleich oft (2, 3 und 4 Teams)', () => {
+    for (const n of [2, 3, 4]) {
+      const pairs = duelPairIndices(n)
+      const counts = Array.from({ length: n }, () => 0)
+      for (let i = 0; i < DUEL_TOTAL; i++) {
+        const [a, b] = pairs[i % pairs.length]
+        counts[a]++
+        counts[b]++
+      }
+      expect(new Set(counts).size).toBe(1)
+    }
   })
 
   it('bei 4 Teams: initiales Paar ist (A, B)', () => {
@@ -2585,27 +2528,30 @@ describe('reducer — SET_PLAYER_INTEREST_TAGS (Session AA)', () => {
 })
 
 describe('reducer — Finale zählt doppelt', () => {
-  function finishWithWinner(modeIndex: number, totalModes: number): GameState {
+  function finishWithWinner(modeIndex: number, totalModes: number, modes?: string[]): GameState {
     const base = bootIntoPlaying('flash')
     const teams = base.round!.teams
     const s: GameState = {
       ...base,
-      round: { ...base.round!, gameModes: Array.from({ length: totalModes }, () => 'flash' as const) },
+      round: { ...base.round!, gameModes: (modes ?? Array.from({ length: totalModes }, () => 'flash')) as never },
       currentModeIndex: modeIndex,
       live: { ...base.live!, scores: { [teams[0].id]: 300, [teams[1].id]: 100 } } as GameState['live'],
     }
     return reducer(s, { type: 'FINISH_MODE' })
   }
 
-  it('matchPointsForMode: nur der letzte Modus ab 3 Modi gibt 2 Punkte', () => {
-    expect(matchPointsForMode(0, 3)).toBe(1)
-    expect(matchPointsForMode(1, 3)).toBe(1)
-    expect(matchPointsForMode(2, 3)).toBe(2)
-    expect(matchPointsForMode(1, 2)).toBe(1)
-    expect(matchPointsForMode(0, 1)).toBe(1)
+  it('finaleModeIndex: letzter gewerteter Modus ab 3 gewerteten Modi', () => {
+    expect(finaleModeIndex(['flash', 'flash', 'flash'])).toBe(2)
+    expect(finaleModeIndex(['flash', 'flash'])).toBe(-1)
+    // Klick! am Ende schluckt das Finale nicht mehr.
+    expect(finaleModeIndex(['flash', 'sprinter', 'points-ladder', 'around-corner'])).toBe(2)
+    // Klick! zählt nicht bei der Mindestzahl.
+    expect(finaleModeIndex(['around-corner', 'flash', 'points-ladder'])).toBe(-1)
+    expect(matchPointMultiplier(2, ['flash', 'flash', 'flash'])).toBe(2)
+    expect(matchPointMultiplier(1, ['flash', 'flash', 'flash'])).toBe(1)
   })
 
-  it('Sieg im Finale bringt 2 Match-Punkte, davor 1', () => {
+  it('Platz 1 im Finale bringt 2 Match-Punkte, davor 1', () => {
     const teamA = bootIntoPlaying('flash').round!.teams[0].id
     expect(finishWithWinner(2, 3).matchPoints[teamA]).toBe(2)
     expect(finishWithWinner(1, 3).matchPoints[teamA]).toBe(1)
@@ -2633,6 +2579,8 @@ describe('reducer — Stechen bei Gleichstand', () => {
     const [a, b] = s.round!.teams.map((t) => t.id)
     expect(s.matchPoints).toEqual({ [a]: 2, [b]: 2 })
     expect(s.phase).toBe('playing')
+    // Nur fein gewertete Modi.
+    expect(['world-map', 'song-year', 'blindguess']).toContain(s.tiebreak!.modeId)
     expect(s.tiebreak).toMatchObject({ teamIds: [a, b], round: 1 })
     expect(Object.keys(TIEBREAK_MODES)).toContain(s.tiebreak!.modeId)
     expect(s.live!.kind).toBeDefined()
@@ -2679,8 +2627,30 @@ describe('reducer — Stechen bei Gleichstand', () => {
     s = reducer(s, { type: 'FLASH_REVEAL' })
     if (s.live?.kind !== 'flash') throw new Error('unreachable')
     expect(s.live.phase).toBe('revealed')
-    expect(s.live.scores[a]).toBe(s.live.pointsPerCorrect)
+    expect(s.live.scores[a]).toBeGreaterThanOrEqual(s.live.pointsPerCorrect)
     expect(s.live.scores[b]).toBe(0)
+  })
+
+  it('Nur die Gleichstands-Teams spielen das Stechen, die anderen schauen zu', () => {
+    const base = bootPlayingWithTeams(3, 'flash')
+    const s0: GameState = {
+      ...base,
+      round: { ...base.round!, gameModes: ['flash', 'flash', 'flash'] },
+      currentModeIndex: 2,
+      matchPoints: { 'team-a': 2, 'team-b': 0, 'team-c': 3 },
+      live: { ...base.live!, scores: { 'team-a': 300, 'team-b': 200, 'team-c': 100 } } as GameState['live'],
+    }
+    // Finale ×2: A +4 = 6, B +2 = 2, C +0 = 3 → kein Gleichstand.
+    expect(reducer(s0, { type: 'FINISH_MODE' }).phase).toBe('scoreboard')
+    const tied = reducer({ ...s0, matchPoints: { 'team-a': 0, 'team-b': 4, 'team-c': 1 } }, { type: 'FINISH_MODE' })
+    // A 0+4 = 4, B 4+2 = 6, C 1+0 = 1 → klar. Jetzt Gleichstand A/B:
+    expect(tied.phase).toBe('scoreboard')
+    const tb = reducer({ ...s0, matchPoints: { 'team-a': 2, 'team-b': 4, 'team-c': 1 } }, { type: 'FINISH_MODE' })
+    expect(tb.matchPoints).toEqual({ 'team-a': 6, 'team-b': 6, 'team-c': 1 })
+    expect(tb.phase).toBe('playing')
+    expect(tb.tiebreak!.teamIds).toEqual(['team-a', 'team-b'])
+    expect(Object.keys(tb.live!.scores).sort()).toEqual(['team-a', 'team-b'])
+    if (tb.live?.kind === 'geoguess') expect(tb.live.variant).toBe('place')
   })
 
   it('RESTART_MATCH räumt ein laufendes Stechen ab', () => {

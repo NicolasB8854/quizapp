@@ -118,6 +118,32 @@ describe('authorizeAction', () => {
       expect(authorizeAction(cd, { type: 'CD_SELECT_ANSWER', renderedIndex: 0 }, H('stage')).ok).toBe(true)
     })
 
+    it('Themen-Battle (Welle 2): Bestätigen = Team am Zug oder Host, Steal nur andere Teams', () => {
+      const cd = stateWith({ kind: 'category-duel', phase: 'pick-topic', currentTeamIndex: 1, pendingTopic: 'sport' })
+      expect(authorizeAction(cd, { type: 'CD_CONFIRM_TOPIC' }, P('p2')).ok).toBe(true)
+      expect(authorizeAction(cd, { type: 'CD_CONFIRM_TOPIC' }, P('p1')).ok).toBe(false)
+      expect(authorizeAction(cd, { type: 'CD_CONFIRM_TOPIC' }, H('p1')).ok).toBe(true)
+      const steal = stateWith({ kind: 'category-duel', phase: 'steal', currentTeamIndex: 1 })
+      expect(authorizeAction(steal, { type: 'CD_STEAL_ANSWER', teamId: 't1', renderedIndex: 0 }, P('p1')).ok).toBe(true)
+      expect(authorizeAction(steal, { type: 'CD_STEAL_ANSWER', teamId: 't2', renderedIndex: 0 }, P('p2')).ok).toBe(false)
+      expect(authorizeAction(steal, { type: 'CD_STEAL_ANSWER', teamId: 't3', renderedIndex: 0 }, P('p1')).ok).toBe(false)
+      expect(authorizeAction(steal, { type: 'CD_STEAL_PASS' }, P('p1')).ok).toBe(false)
+    })
+
+    it('Punktejagd (Welle 2): Steal-Buzz für jedes andere Team, Antwort nur vom Stehler', () => {
+      const st = stateWith({ kind: 'category-board', phase: 'steal-answer', buzzingTeamId: 't1', stealTeamId: 't3' })
+      expect(answeringTeamId(st)).toBe('t3')
+      expect(authorizeAction(st, { type: 'BOARD_ANSWER', renderedIndex: 0 }, P('p3')).ok).toBe(true)
+      expect(authorizeAction(st, { type: 'BOARD_ANSWER', renderedIndex: 0 }, P('p2')).ok).toBe(false)
+      expect(authorizeAction(st, { type: 'BOARD_STEAL_PASS' }, P('p2')).ok).toBe(false)
+    })
+
+    it('Alles oder Nichts: sichern/weiterspielen nur fürs eigene Team', () => {
+      const st = stateWith({ kind: 'points-ladder', phase: 'revealed' })
+      expect(authorizeAction(st, { type: 'LADDER_DECIDE', teamId: 't1', choice: 'bank' }, P('p1')).ok).toBe(true)
+      expect(authorizeAction(st, { type: 'LADDER_DECIDE', teamId: 't2', choice: 'bank' }, P('p1')).ok).toBe(false)
+    })
+
     it('Punktejagd: Zelle wählt nur das Picker-Team (oder der Host)', () => {
       const board = stateWith({ kind: 'category-board', phase: 'pick-cell', cellPickerTeamId: 't1' })
       const pick = { type: 'BOARD_PICK_CELL' as const, topic: 'sport' as const, valueIndex: 0 }
