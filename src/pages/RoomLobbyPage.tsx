@@ -84,7 +84,7 @@ import { DirectorPanel } from '@/components/show/DirectorPanel'
 import { useSoundEnabled } from '@/hooks/useSoundEnabled'
 import { playSound } from '@/lib/audio'
 import { haptic } from '@/lib/haptics'
-import { isSuspenseKind, REVEAL_SUSPENSE_MS } from '@/lib/reveal'
+import { countMissing, isSuspenseKind, revealLabel, REVEAL_SUSPENSE_MS } from '@/lib/reveal'
 import { ReactionBar, ReactionLayer } from '@/components/show/Reactions'
 import { MatchProgress } from '@/components/show/MatchProgress'
 import { useWakeLock } from '@/hooks/useWakeLock'
@@ -2270,7 +2270,7 @@ function FlashRoomView({
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {allTeamsAnswered ? 'Auflösen' : 'Auflösen (jederzeit)'}
+          {revealLabel(countMissing(state.round.teams.map((t) => t.id), live.teamAnswers))}
         </Button>
       ) : (
         <Button
@@ -2504,7 +2504,7 @@ function LadderRoomView({
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {allAnswered ? 'Auflösen' : 'Auflösen (jederzeit)'}
+          {revealLabel(countMissing(state.round.teams.map((t) => t.id), live.teamAnswers))}
         </Button>
       ) : (
         <Button
@@ -4218,7 +4218,7 @@ function YearRoomView({
 
       {(isHost || isMaster) && (
         <Button size="lg" variant="primary" className={cn('w-full', isMaster && 'h-16 text-lg')} disabled={!canDispatch} onClick={() => send({ type: revealed ? 'YEAR_NEXT' : 'YEAR_REVEAL' })}>
-          {!revealed ? 'Auflösen' : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Song'}
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Song'}
         </Button>
       )}
     </div>
@@ -4358,7 +4358,7 @@ function GeoRoomView({
           disabled={!canDispatch}
           onClick={() => send({ type: revealed ? 'GEO_NEXT' : 'GEO_REVEAL' })}
         >
-          {!revealed ? 'Auflösen' : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Ort'}
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Ort'}
         </Button>
       )}
     </div>
@@ -4501,7 +4501,7 @@ function PictureRoomView({
           onClick={() => send({ type: live.phase === 'answering' ? 'PICTURE_REVEAL' : 'PICTURE_NEXT' })}
         >
           {live.phase === 'answering'
-            ? 'Auflösen'
+            ? revealLabel(state.round.teams.length - answered)
             : live.currentIndex + 1 >= live.totalQuestions
               ? 'Runde beenden'
               : 'Nächstes Bild'}

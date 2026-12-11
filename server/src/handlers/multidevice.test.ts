@@ -143,6 +143,32 @@ describe('Multi-Device-Abend (simuliert)', () => {
     for (const c of ['host', 'ana', 'ben']) expect(last(c)).toMatchObject({ type: 'STATE' })
   })
 
+  it('Blitzrunde: vor der Auflösung bekommt kein Gerät die Tipps der anderen Teams', async () => {
+    const code = await setupNight()
+    await send('host', { type: 'DISPATCH', action: { type: 'SET_ROUND_MODES', modes: ['flash'] } })
+    const [t1, t2] = stateOf(code).round!.teams.map((t) => t.id)
+    const pid = (c: string) => sessions.get(c).playerId
+    await send('ana', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('ana'), teamId: t1 } })
+    await send('ben', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('ben'), teamId: t2 } })
+    await send('host', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('host'), teamId: t1 } })
+    await send('host', { type: 'DISPATCH', action: { type: 'START_PLAYING' } })
+    // Zuschauer-Gerät ohne Team (spät beigetreten) sieht ebenfalls nichts.
+    await send('stage', { type: 'JOIN_ROOM', roomCode: code, playerName: 'TV', role: 'player' })
+    // Ana tippt „Falsch" — das ist der Wert, den niemand sonst sehen darf.
+    await send('ana', { type: 'DISPATCH', action: { type: 'FLASH_SET_ANSWER', teamId: t1, answer: false } })
+    const seen = (c: string) => ((last(c) as any).state.live as { teamAnswers: Record<string, boolean | null> }).teamAnswers
+    expect(seen('ana')[t1]).toBe(false)
+    expect(seen('ben')[t1]).not.toBe(false)
+    expect(seen('ben')[t1]).not.toBeNull()
+    expect(seen('stage')[t1]).not.toBe(false)
+    // Server-State ist unverändert echt.
+    expect((stateOf(code).live as any).teamAnswers[t1]).toBe(false)
+    // Auflösung trotz fehlendem Team, danach sehen alle den echten Tipp.
+    await send('host', { type: 'DISPATCH', action: { type: 'FLASH_REVEAL' } })
+    for (const c of ['ana', 'ben', 'stage', 'host']) expect(seen(c)[t1]).toBe(false)
+    expect(seen('ben')[t2]).toBeNull()
+  })
+
   it('Gruppen-Historie: gestellte Fragen wandern in den nächsten Abend', async () => {
     groupHistory.set('group-9999', ['q-alt-1', 'q-alt-2'])
     await send('host2', { type: 'JOIN_ROOM', roomCode: 'NEXT', playerName: 'Host', role: 'host', groupId: 'group-9999' })

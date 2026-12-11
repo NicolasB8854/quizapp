@@ -20,3 +20,17 @@ export function suspenseMs(): number {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   return reduced ? 0 : REVEAL_SUSPENSE_MS
 }
+
+/**
+ * Beschriftung des Auflösen-Knopfs: Der Host darf jederzeit auflösen, sieht
+ * aber, wie viele Teams dann ohne Antwort (= 0 Punkte) bleiben.
+ */
+export function revealLabel(missingTeams: number): string {
+  if (missingTeams <= 0) return 'Auflösen'
+  return missingTeams === 1 ? 'Auflösen (1 Team fehlt)' : `Auflösen (${missingTeams} Teams fehlen)`
+}
+
+/** Wie viele Teams noch keinen Tipp abgegeben haben. */
+export function countMissing(teamIds: readonly string[], answers: Record<string, unknown>): number {
+  return teamIds.filter((id) => answers[id] === null || answers[id] === undefined).length
+}

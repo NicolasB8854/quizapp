@@ -246,12 +246,24 @@ describe('reducer — Blitzrunde', () => {
     expect(s.live.teamAnswers['team-b']).toBeNull()
   })
 
-  it('FLASH_REVEAL bleibt no-op, solange nicht beide Teams getippt haben', () => {
+  it('FLASH_REVEAL geht jederzeit — fehlende Teams zählen als keine Antwort', () => {
     let s = bootIntoPlaying('flash')
-    s = reducer(s, { type: 'FLASH_SET_ANSWER', teamId: 'team-a', answer: true })
-    const before = s.live
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    const correct = s.live.activeQuestion!.correctAnswer
+    s = reducer(s, { type: 'FLASH_SET_ANSWER', teamId: 'team-a', answer: correct })
     s = reducer(s, { type: 'FLASH_REVEAL' })
-    expect(s.live).toBe(before)
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    expect(s.live.phase).toBe('revealed')
+    expect(s.live.scores['team-a']).toBe(s.live.pointsPerCorrect)
+    expect(s.live.scores['team-b']).toBe(0)
+  })
+
+  it('FLASH_REVEAL geht auch, wenn noch niemand getippt hat', () => {
+    let s = bootIntoPlaying('flash')
+    s = reducer(s, { type: 'FLASH_REVEAL' })
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    expect(s.live.phase).toBe('revealed')
+    expect(s.live.scores).toEqual({ 'team-a': 0, 'team-b': 0 })
   })
 
   it('FLASH_REVEAL verteilt Punkte pro richtiger Antwort', () => {
@@ -1317,16 +1329,16 @@ describe('reducer — Alles oder Nichts (Session K)', () => {
     expect(s.live.teamAnswers['team-b']).toBeNull()
   })
 
-  it('LADDER_REVEAL bleibt no-op solange nicht beide getippt haben', () => {
+  it('LADDER_REVEAL geht jederzeit — fehlende Teams zählen als keine Antwort', () => {
     let s = bootLadder()
-    s = reducer(s, {
-      type: 'LADDER_SET_ANSWER',
-      teamId: 'team-a',
-      renderedIndex: 0,
-    })
-    const before = s.live
+    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
+    const correctIdx = s.live.correctRenderedIndex
+    s = reducer(s, { type: 'LADDER_SET_ANSWER', teamId: 'team-a', renderedIndex: correctIdx })
     s = reducer(s, { type: 'LADDER_REVEAL' })
-    expect(s.live).toBe(before)
+    if (s.live?.kind !== 'points-ladder') throw new Error('unreachable')
+    expect(s.live.phase).toBe('revealed')
+    expect(s.live.scores['team-a']).toBe(s.live.ladder[0])
+    expect(s.live.scores['team-b']).toBe(0)
   })
 
   it('LADDER_REVEAL verteilt den Stufen-Wert pro richtiger Antwort', () => {
@@ -2655,6 +2667,20 @@ describe('reducer — Stechen bei Gleichstand', () => {
     s = reducer(s, { type: 'FINISH_MODE' })
     expect(s.phase).toBe('scoreboard')
     expect(s.tiebreak).toBeNull()
+  })
+
+  it('Stechen-Blitzrunde lässt sich auflösen, auch wenn ein Team noch nicht getippt hat', () => {
+    const tb = finishLast([2, 0], [100, 300])
+    const flash = bootIntoPlaying('flash').live!
+    if (flash.kind !== 'flash') throw new Error('unreachable')
+    const [a, b] = tb.round!.teams.map((t) => t.id)
+    let s: GameState = { ...tb, tiebreak: { ...tb.tiebreak!, modeId: 'flash' }, live: { ...flash, totalStatements: 4 } }
+    s = reducer(s, { type: 'FLASH_SET_ANSWER', teamId: a, answer: flash.activeQuestion!.correctAnswer })
+    s = reducer(s, { type: 'FLASH_REVEAL' })
+    if (s.live?.kind !== 'flash') throw new Error('unreachable')
+    expect(s.live.phase).toBe('revealed')
+    expect(s.live.scores[a]).toBe(s.live.pointsPerCorrect)
+    expect(s.live.scores[b]).toBe(0)
   })
 
   it('RESTART_MATCH räumt ein laufendes Stechen ab', () => {

@@ -2265,9 +2265,8 @@ export function createReducer(deps: ReducerDeps) {
       if (!state.live || state.live.kind !== 'flash') return state
       if (state.live.phase !== 'answering') return state
       if (!state.live.activeQuestion) return state
-      // Nur auflösen, wenn beide Teams eine Antwort gewählt haben.
-      const allAnswered = Object.values(state.live.teamAnswers).every((a) => a !== null)
-      if (!allAnswered) return state
+      // Der Host darf jederzeit auflösen — wer noch nicht getippt hat, zählt als
+      // „keine Antwort" (0 Punkte). Sonst blockiert ein abgelenktes Team den Modus.
 
       const correct = state.live.activeQuestion.correctAnswer
       const nextScores = { ...state.live.scores }
@@ -3320,9 +3319,8 @@ export function createReducer(deps: ReducerDeps) {
     case 'LADDER_REVEAL': {
       if (!state.live || state.live.kind !== 'points-ladder') return state
       if (state.live.phase !== 'answering' || !state.live.activeQuestion) return state
-      // Nur auflösen, wenn beide Teams gewählt haben.
-      const allAnswered = Object.values(state.live.teamAnswers).every((a) => a !== null)
-      if (!allAnswered) return state
+      // Der Host darf jederzeit auflösen — wer noch nicht getippt hat, zählt als
+      // „keine Antwort" (0 Punkte). Sonst blockiert ein abgelenktes Team den Modus.
 
       const value = state.live.ladder[state.live.currentIndex] ?? 0
       const nextScores = { ...state.live.scores }
