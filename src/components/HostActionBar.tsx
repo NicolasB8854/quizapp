@@ -56,6 +56,12 @@ function resolveHostAction(state: GameState): HostAction | null {
     }
 
     case 'category-duel': {
+      if (live.phase === 'pick-topic' && live.pendingTopic) {
+        return { label: 'Wahl bestätigen', action: { type: 'CD_CONFIRM_TOPIC' }, tone: 'secondary' }
+      }
+      if (live.phase === 'steal') {
+        return { label: 'Kein Steal — auflösen', action: { type: 'CD_STEAL_PASS' }, tone: 'secondary' }
+      }
       if (live.phase === 'revealed') {
         return { label: 'Nächste Runde', action: { type: 'CD_NEXT_TURN' }, tone: 'primary' }
       }
@@ -72,9 +78,10 @@ function resolveHostAction(state: GameState): HostAction | null {
         }
       }
       if (live.phase === 'revealed') {
-        const done = live.currentIndex + 1 >= live.totalQuestions
+        const nobodyLeft = live.status ? !Object.values(live.status).some((st) => st === 'playing') : false
+        const done = live.currentIndex + 1 >= live.totalQuestions || nobodyLeft
         return {
-          label: done ? 'Runde beenden' : 'Nächste Stufe',
+          label: done ? 'Runde beenden' : 'Nächste Stufe (wer nicht entscheidet, sichert)',
           action: { type: 'LADDER_NEXT' },
           tone: 'primary',
         }
@@ -95,12 +102,15 @@ function resolveHostAction(state: GameState): HostAction | null {
 
     case 'elimination': {
       if (live.phase === 'revealed') {
-        return { label: 'Nächster Spieler', action: { type: 'ELIM_NEXT' }, tone: 'primary' }
+        return { label: 'Nächstes Team', action: { type: 'ELIM_NEXT' }, tone: 'primary' }
       }
       return null
     }
 
     case 'category-board': {
+      if (live.phase === 'steal-buzz') {
+        return { label: 'Kein Steal — auflösen', action: { type: 'BOARD_STEAL_PASS' }, tone: 'secondary' }
+      }
       if (live.phase === 'revealed') {
         return { label: 'Nächste Zelle', action: { type: 'BOARD_NEXT' }, tone: 'primary' }
       }

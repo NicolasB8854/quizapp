@@ -1,6 +1,6 @@
 /**
  * Ein Spieleabend mit drei Handys: Host (spielt mit), Ana (Team 1), Ben (Team 2).
- * Spielt „Wo liegt das?" einen Ort lang durch und prüft unterwegs, dass nichts
+ * Spielt die „Weltkarte" (Mix aus Orten, Ereignissen, Umrissen) eine Runde lang durch und prüft unterwegs, dass nichts
  * horizontal überläuft (z. B. zu lange Antworten).
  */
 import { devices, expect, test, type Browser, type Page } from '@playwright/test'
@@ -35,7 +35,7 @@ async function onlyMode(host: Page, modeName: string) {
   await expect(host.getByText('Modi (1)')).toBeVisible()
 }
 
-test('Wo liegt das? mit drei Geräten', async ({ browser }) => {
+test('Weltkarte mit drei Geräten: Mix-Runden, Lösung erst bei der Auflösung', async ({ browser }) => {
   const code = 'E2EA'
   const host = await phone(browser, 'Host', code, 'host')
   await expect(host.getByRole('button', { name: 'Runde starten' })).toBeVisible()
@@ -49,7 +49,7 @@ test('Wo liegt das? mit drei Geräten', async ({ browser }) => {
   await ben.getByRole('button', { name: 'Beitreten' }).nth(1).click()
   await expect(host.getByText('Alle sind eingeteilt')).toBeVisible()
 
-  await onlyMode(host, 'Wo liegt das?')
+  await onlyMode(host, 'Weltkarte')
   for (const [p, n] of [[host, 'host'], [ana, 'ana'], [ben, 'ben']] as const) {
     await expectNoOverflow(p, `Lobby ${n}`)
   }
@@ -63,6 +63,7 @@ test('Wo liegt das? mit drei Geräten', async ({ browser }) => {
   await ana.waitForTimeout(3500)
   await ana.screenshot({ path: `${ART}/02-frage-ana.png`, fullPage: true })
 
+  await expect(ana.getByTestId('geo-title')).toHaveText('Weltkarte · Ort')
   // Ana tippt in die Kartenmitte, Ben weiter links.
   const box = await map(ana).boundingBox()
   await ana.touchscreen.tap(box!.x + box!.width * 0.5, box!.y + box!.height * 0.45)
@@ -81,8 +82,10 @@ test('Wo liegt das? mit drei Geräten', async ({ browser }) => {
   }
   await ben.screenshot({ path: `${ART}/03-aufloesung-ben.png`, fullPage: true })
 
-  await host.getByRole('button', { name: 'Nächster Ort' }).click()
-  await expect(ana.getByText(/Ort 2 \/ 8/)).toBeVisible()
+  await host.getByRole('button', { name: 'Nächste Runde' }).click()
+  await expect(ana.getByText(/Runde 2 \/ 8/)).toBeVisible()
+  // Runde 2 ist ein historisches Ereignis.
+  await expect(ana.getByTestId('geo-title')).toHaveText('Weltkarte · Ereignis')
 })
 
 test('Heißer Draht: Hinweise aufdecken, Faktor sinkt', async ({ browser }) => {
