@@ -100,3 +100,40 @@ test('Zwischenstand nach dem ersten Modus, Finale-Hinweis bei 3 Modi', async ({ 
   // Danach das Intro des nächsten Modus.
   await expect(host.getByText('Modus 2 / 3').first()).toBeVisible({ timeout: 5000 })
 })
+
+test('Blitzrunde: fremde Tipps erst nach der Auflösung, Auflösen trotz fehlendem Team', async ({ browser }) => {
+  const { host, ana, ben } = await night(browser, 'E2EB', ['Blitzrunde'])
+  // Ana (Team 1) tippt „Falsch"; Ben (Team 2) darf das vor der Auflösung nicht sehen.
+  await ana.getByRole('button', { name: /^Falsch/ }).click()
+  await expect(ben.getByTestId('flash-team-locked')).toHaveText('✓ eingeloggt')
+  await expect(host.getByTestId('flash-team-locked')).toHaveText('✓ eingeloggt')
+  await ben.screenshot({ path: `${ART}/11-blitz-eingeloggt.png`, fullPage: true })
+  // Team 2 hat noch nicht getippt — Auflösen geht trotzdem und sagt, wer fehlt.
+  const reveal = host.getByRole('button', { name: 'Auflösen (1 Team fehlt)' }).first()
+  await expect(reveal).toBeVisible()
+  await reveal.click()
+  await expect(ben.getByText(/Auflösung: (Stimmt|Falsch)/)).toBeVisible()
+  await expect(ben.getByTestId('flash-team-locked')).toHaveCount(0)
+  await expect(ben.getByText('keine Antwort')).toBeVisible()
+})
+
+test('Verlassen im laufenden Spiel: Rückfrage, danach Wieder-beitreten mit Code', async ({ browser }) => {
+  const { ben } = await night(browser, 'E2EV', ['Blitzrunde'])
+  await ben.getByRole('button', { name: 'Verlassen' }).click()
+  const dialog = ben.getByRole('dialog', { name: 'Spiel wirklich verlassen?' })
+  await expect(dialog).toBeVisible()
+  await ben.screenshot({ path: `${ART}/12-verlassen-rueckfrage.png`, fullPage: true })
+  await dialog.getByRole('button', { name: 'Weiterspielen' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(ben).toHaveURL(/\/room\/E2EV/)
+
+  await ben.getByRole('button', { name: 'Verlassen' }).click()
+  await ben.getByRole('dialog').getByRole('button', { name: 'Verlassen' }).click()
+  await expect(ben).toHaveURL(/\/room\?code=E2EV&left=1/)
+  await expect(ben.getByTestId('rejoin-code')).toHaveText('E2EV')
+  await expect(ben.getByText('Raum eröffnen')).toHaveCount(0)
+  await ben.screenshot({ path: `${ART}/13-rejoin.png`, fullPage: true })
+  await ben.getByRole('button', { name: 'Wieder beitreten' }).click()
+  await expect(ben).toHaveURL(/\/room\/E2EV\?name=Ben&role=player/)
+  await expect(ben.getByRole('button', { name: /^Stimmt/ })).toBeVisible()
+})

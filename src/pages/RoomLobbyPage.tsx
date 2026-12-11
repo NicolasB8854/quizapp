@@ -89,6 +89,8 @@ import { ReactionBar, ReactionLayer } from '@/components/show/Reactions'
 import { MatchProgress } from '@/components/show/MatchProgress'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { readRoomIdentity, saveRoomIdentity } from '@/lib/roomIdentity'
+import { leaveRoomUrl } from '@/lib/rejoin'
+import { LeaveRoomDialog } from '@/components/LeaveRoomDialog'
 import { cn } from '@/lib/classnames'
 
 export default function RoomLobbyPage() {
@@ -151,6 +153,11 @@ export default function RoomLobbyPage() {
     if (!canDispatch) return
     room.dispatch(action)
   }
+
+  // Verlassen: im laufenden Spiel erst nachfragen, danach auf die Rejoin-Seite
+  // mit vorbefülltem Code (nicht auf „Raum eröffnen").
+  const [confirmLeave, setConfirmLeave] = useState(false)
+  const leaveRoom = () => navigate(leaveRoomUrl({ code: roomCode, role, stageOnly }))
 
   const copyCode = async () => {
     try {
@@ -394,6 +401,9 @@ export default function RoomLobbyPage() {
 
   return (
     <ScreenLayout variant="stage">
+      {confirmLeave && (
+        <LeaveRoomDialog roomCode={roomCode} onStay={() => setConfirmLeave(false)} onLeave={leaveRoom} />
+      )}
       {myTeamColor && (
         <div
           aria-hidden
@@ -446,7 +456,7 @@ export default function RoomLobbyPage() {
             variant="ghost"
             size="md"
             leading={<ArrowLeft className="h-4 w-4" />}
-            onClick={() => navigate('/room')}
+            onClick={() => (currentPhase === 'playing' ? setConfirmLeave(true) : leaveRoom())}
           >
             Verlassen
           </Button>
