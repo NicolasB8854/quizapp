@@ -1,28 +1,35 @@
 /**
  * Schmale Match-Leiste während des Spiels (alle Geräte): Modus X / Y, Match-Stand
- * und — ab 3 Modi — der Hinweis, dass der Sieg im Finale doppelt zählt.
+ * und der Hinweis auf die Platzierungspunkte bzw. das Finale (×2).
  * Ohne den Hinweis wirkt ein Remis nach 2:1 wie ein Fehler.
  */
-import type { GameState } from '@quizapp/shared'
-import { FINALE_MIN_MODES, getTeamColorHex, matchPointsForMode } from '@quizapp/shared'
+import type { GameModeId, GameState } from '@quizapp/shared'
+import { finaleModeIndex, getTeamColorHex } from '@quizapp/shared'
 import { cn } from '@/lib/classnames'
 
-export function finaleHint(modeIndex: number, totalModes: number): string | null {
-  if (totalModes < FINALE_MIN_MODES) return null
-  if (modeIndex === totalModes - 1) return 'Finale: Sieg zählt doppelt (2 Punkte)'
-  return `Finale (Modus ${totalModes}) zählt doppelt`
+/** Platzierungspunkte als Text, z. B. „3/2/1/0". */
+export function placementLabel(teamCount: number): string {
+  return Array.from({ length: teamCount }, (_, i) => teamCount - 1 - i).join('/')
+}
+
+export function finaleHint(modeIndex: number, gameModes: readonly GameModeId[], teamCount = 2): string | null {
+  const finale = finaleModeIndex(gameModes)
+  const top = Math.max(1, teamCount - 1)
+  if (finale < 0) return `Platzierung zählt: ${placementLabel(teamCount)} Punkte`
+  if (modeIndex === finale) return `Finale: doppelte Punkte (${placementLabel(teamCount).split('/').map((n) => Number(n) * 2).join('/')})`
+  return `Platz 1 = ${top} ${top === 1 ? 'Punkt' : 'Punkte'} · Finale (Modus ${finale + 1}) ×2`
 }
 
 export function MatchProgress({ state, stage }: { state: GameState; stage: boolean }) {
   const round = state.round
-  if (!round || round.gameModes.length < 2) return null
+  if (!round || (round.gameModes.length < 2 && !state.tiebreak)) return null
   const total = round.gameModes.length
   const idx = state.currentModeIndex
   const tb = state.tiebreak ?? null
-  const isFinale = !tb && matchPointsForMode(idx, total) === 2
+  const isFinale = !tb && finaleModeIndex(round.gameModes) === idx
   const hint = tb
-    ? `Stechen — nur ${round.teams.filter((t) => tb.teamIds.includes(t.id)).map((t) => t.name).join(' & ')} können gewinnen`
-    : finaleHint(idx, total)
+    ? `Stechen — nur ${round.teams.filter((t) => tb.teamIds.includes(t.id)).map((t) => t.name).join(' & ')} spielen, die anderen schauen zu`
+    : finaleHint(idx, round.gameModes, round.teams.length)
   return (
     <div
       className={cn(

@@ -3,8 +3,9 @@
  *
  * Ab dem zweiten Modus läuft er in zwei Akten:
  *   1. Zwischenstand (~2.8 s): Teams stehen erst in der alten Reihenfolge, dann
- *      rutschen sie auf ihre neuen Plätze; der Modus-Sieger bekommt ein „+1"
- *      (im Finale „+2"), wer überholt hat, ein „↑".
+ *      rutschen sie auf ihre neuen Plätze; jedes Team zeigt seine Platzierungs-
+ *      punkte aus dem letzten Modus („+3", „+1", im Finale doppelt), wer
+ *      überholt hat, ein „↑".
  *   2. Intro (~3 s): „Modus X / Y", Chip-Label, Name, Moderation, 3-2-1.
  *
  * Nach Ablauf ruft die Komponente `onDone` auf, was den Splash-State
@@ -14,7 +15,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { GameMode } from '@quizapp/shared'
-import { ACCENT_HEX, FINALE_MIN_MODES } from '@quizapp/shared'
+import { ACCENT_HEX } from '@quizapp/shared'
 import { cn } from '@/lib/classnames'
 import { modeImage } from '@/lib/modeImage'
 import { playSound } from '@/lib/audio'
@@ -39,10 +40,10 @@ interface Props {
   token: number
   /** Zwischenstand (Match-Punkte) — ab dem zweiten Modus eingeblendet. */
   standings?: SplashStanding[]
-  /** Sieger des gerade beendeten Modus (für das „+N"), `null` bei Gleichstand. */
-  lastWinnerId?: string | null
-  /** Match-Punkte, die der letzte Modus-Sieger bekommen hat. */
-  lastAward?: number
+  /** Match-Punkte pro Team aus dem gerade beendeten Modus (Platzierungspunkte). */
+  lastAwards?: Record<string, number>
+  /** Ist der kommende Modus das Finale (×2)? */
+  isFinale?: boolean
   /** Stechen: Namen der Gleichstands-Teams (nur sie können gewinnen). */
   tiebreakTeams?: string[] | null
 }
@@ -64,15 +65,12 @@ export function tiebreakLine(modeName: string, teams: readonly string[]): string
 }
 
 /** Moderations-Zeilen: ein Satz wie von einer Show-Moderation. */
-export function hostLine(modeIndex: number, totalModes: number, modeName: string): string {
-  if (totalModes > 1 && modeIndex === totalModes - 1) {
-    return totalModes >= FINALE_MIN_MODES
-      ? `Das große Finale: ${modeName}! Der Sieg zählt doppelt.`
-      : `Das große Finale: ${modeName}! Jetzt zählt jeder Punkt.`
-  }
+export function hostLine(modeIndex: number, totalModes: number, modeName: string, isFinale = false): string {
+  if (isFinale) return `Das große Finale: ${modeName}! Alle Platzierungspunkte zählen doppelt.`
+  if (totalModes > 1 && modeIndex === totalModes - 1) return `Zum Abschluss: ${modeName}! Jetzt zählt jeder Punkt.`
   if (modeIndex === 0) return `Willkommen zum Spieleabend! Wir starten mit ${modeName}.`
   const lines = [
-    `Weiter geht's mit ${modeName}. Wer holt sich den nächsten Punkt?`,
+    `Weiter geht's mit ${modeName}. Wer holt sich Platz 1?`,
     `Bühne frei für ${modeName}!`,
     `Kurz durchatmen — gleich kommt ${modeName}.`,
     `Noch ist alles drin. Auf zu ${modeName}!`,
@@ -86,10 +84,9 @@ export function hostLine(modeIndex: number, totalModes: number, modeName: string
  */
 export function rankStandings(
   standings: readonly SplashStanding[],
-  lastWinnerId: string | null | undefined,
-  lastAward: number,
+  lastAwards: Record<string, number>,
 ): { before: string[]; after: string[]; overtook: Set<string> } {
-  const prevPoints = (t: SplashStanding) => t.points - (t.id === lastWinnerId ? lastAward : 0)
+  const prevPoints = (t: SplashStanding) => t.points - (lastAwards[t.id] ?? 0)
   const order = (score: (t: SplashStanding) => number) =>
     standings
       .map((t, i) => ({ t, i }))
@@ -108,8 +105,8 @@ export function ModeTransitionSplash({
   onDone,
   token,
   standings,
-  lastWinnerId = null,
-  lastAward = 1,
+  lastAwards = {},
+  isFinale = false,
   tiebreakTeams = null,
 }: Props) {
   const isTiebreak = !!tiebreakTeams && tiebreakTeams.length > 0
@@ -133,7 +130,7 @@ export function ModeTransitionSplash({
       timers.push(
         window.setTimeout(() => {
           setShuffled(true)
-          if (lastWinnerId) playSound('lockIn')
+          if (Object.values(lastAwards).some((p) => p > 0)) playSound('lockIn')
         }, SHUFFLE_AT_MS),
       )
     }
@@ -168,12 +165,12 @@ export function ModeTransitionSplash({
       {act === 'standings' && standings ? (
         <StandingsBoard
           standings={standings}
-          lastWinnerId={lastWinnerId}
-          lastAward={lastAward}
+          lastAwards={lastAwards}
           shuffled={shuffled}
           modeIndex={modeIndex}
           totalModes={totalModes}
           isTiebreak={isTiebreak}
+          isFinale={isFinale}
         />
       ) : (
         <div key="intro" className="relative max-w-3xl px-6 text-center animate-titleIn">
@@ -192,13 +189,13 @@ export function ModeTransitionSplash({
           >
             {mode.name}
           </div>
-          {!isTiebreak && totalModes >= FINALE_MIN_MODES && modeIndex === totalModes - 1 && (
+          {!isTiebreak && isFinale && (
             <div className="mt-5 inline-flex items-center gap-2 rounded-full border-2 border-amber-300 bg-amber-300/15 px-5 py-1.5 font-display text-2xl md:text-3xl font-black text-amber-200 animate-pop">
-              ×2 · Sieg zählt doppelt
+              ×2 · Platzierungspunkte doppelt
             </div>
           )}
           <div className="mt-6 text-base md:text-xl text-white/80">
-            {isTiebreak ? tiebreakLine(mode.name, tiebreakTeams) : hostLine(modeIndex, totalModes, mode.name)}
+            {isTiebreak ? tiebreakLine(mode.name, tiebreakTeams) : hostLine(modeIndex, totalModes, mode.name, isFinale)}
           </div>
           <div className="mt-2 text-sm md:text-base text-white/55 italic">{mode.tagline}</div>
           <div
@@ -217,30 +214,39 @@ export function ModeTransitionSplash({
 
 const ROW_REM = 4.25
 
+/** Zeile unter „Zwischenstand": wer den Modus geholt hat. */
+export function awardLine(standings: readonly SplashStanding[], lastAwards: Record<string, number>): string {
+  const vals = standings.map((t) => lastAwards[t.id] ?? 0)
+  const top = Math.max(0, ...vals)
+  if (top === 0) return 'Kein Team hat gepunktet — keine Punkte vergeben.'
+  const best = standings.filter((t) => (lastAwards[t.id] ?? 0) === top)
+  if (best.length === standings.length) return 'Gleichstand — alle bekommen gleich viele Punkte.'
+  return best.length === 1 ? `${best[0].name} holt Platz 1!` : `${best.map((t) => t.name).join(' und ')} teilen sich Platz 1!`
+}
+
 function StandingsBoard({
   standings,
-  lastWinnerId,
-  lastAward,
+  lastAwards,
   shuffled,
   modeIndex,
   totalModes,
   isTiebreak,
+  isFinale,
 }: {
   isTiebreak: boolean
+  isFinale: boolean
   standings: SplashStanding[]
-  lastWinnerId: string | null
-  lastAward: number
+  lastAwards: Record<string, number>
   shuffled: boolean
   modeIndex: number
   totalModes: number
 }) {
   const { before, after, overtook } = useMemo(
-    () => rankStandings(standings, lastWinnerId, lastAward),
-    [standings, lastWinnerId, lastAward],
+    () => rankStandings(standings, lastAwards),
+    [standings, lastAwards],
   )
   const order = shuffled ? after : before
   const leaderPoints = Math.max(...standings.map((t) => t.points))
-  const winner = standings.find((t) => t.id === lastWinnerId)
 
   return (
     <div className="relative w-full max-w-xl px-6 text-center animate-titleIn">
@@ -251,21 +257,22 @@ function StandingsBoard({
         {isTiebreak ? 'Gleichstand!' : 'Zwischenstand'}
       </div>
       <div className="mt-2 h-6 text-sm md:text-base text-white/70">
-        {winner ? `${winner.name} holt den Modus!` : 'Unentschieden — kein Punkt vergeben.'}
+        {awardLine(standings, lastAwards)}
       </div>
       {isTiebreak && (
         <div className="mt-1 text-sm md:text-base font-semibold text-amber-200">Jetzt entscheidet ein Stechen!</div>
       )}
-      {!isTiebreak && totalModes >= FINALE_MIN_MODES && modeIndex === totalModes - 1 && (
+      {!isTiebreak && isFinale && (
         <div className="mt-1 text-sm md:text-base font-semibold text-amber-200">
-          Jetzt kommt das Finale — der Sieg zählt doppelt!
+          Jetzt kommt das Finale — alle Platzierungspunkte zählen doppelt!
         </div>
       )}
       <div className="relative mt-6" style={{ height: `${standings.length * ROW_REM}rem` }}>
         {standings.map((t) => {
           const rank = order.indexOf(t.id)
-          const shownPoints = shuffled || t.id !== lastWinnerId ? t.points : t.points - lastAward
-          const isWinner = t.id === lastWinnerId
+          const award = lastAwards[t.id] ?? 0
+          const shownPoints = shuffled ? t.points : t.points - award
+          const isWinner = award > 0 && award === Math.max(...Object.values(lastAwards))
           return (
             <div
               key={t.id}
@@ -287,9 +294,14 @@ function StandingsBoard({
                   <span className="ml-2 text-base text-correct animate-titleIn" aria-label="überholt">↑</span>
                 )}
               </span>
-              {shuffled && isWinner && (
-                <span className="rounded-full bg-correct/25 px-2.5 py-0.5 font-mono text-base font-bold text-correct animate-pop">
-                  +{lastAward}
+              {shuffled && award > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 font-mono text-base font-bold animate-pop',
+                    isWinner ? 'bg-correct/25 text-correct' : 'bg-white/10 text-white/80',
+                  )}
+                >
+                  +{award}
                 </span>
               )}
               <span

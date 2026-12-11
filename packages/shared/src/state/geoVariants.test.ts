@@ -9,6 +9,8 @@ const reducer = createReducer({ getAskedQuestionIds: () => new Set<string>() })
 function start(mode: GameModeId): GameState {
   let s = reducer(INITIAL_STATE, { type: 'SET_MODE_SELECTION', modeIds: [mode] })
   s = reducer(s, { type: 'GO_TO_LOBBY' })
+  // Alte IDs (Länder-Umriss, Zeitreise) gibt es nur noch in gespeicherten Räumen.
+  s = { ...s, round: { ...s.round!, gameModes: [mode] } }
   const teams = s.round!.teams
   s.round!.players.forEach((p, i) => {
     s = reducer(s, { type: 'MOVE_PLAYER_TO_TEAM', playerId: p.id, teamId: teams[i % teams.length].id })

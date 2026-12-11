@@ -49,7 +49,7 @@ async function broadcastState(
       .map((s) =>
         sendToConnection(event, s.connectionId, {
           type: 'STATE',
-          state: redactStateForViewer(state, s.playerId ?? null),
+          state: redactStateForViewer(state, s.playerId ?? null, { role: s.role === 'host' ? 'host' : 'player' }),
         }),
       ),
   )
@@ -270,7 +270,7 @@ async function handleJoinRoom(
     playerId,
     role: effectiveRole,
     stageOnly: effectiveStageOnly,
-    state: redactStateForViewer(currentState, effectiveStageOnly ? null : playerId),
+    state: redactStateForViewer(currentState, effectiveStageOnly ? null : playerId, { role: effectiveRole }),
   })
 
   // STATE-Broadcast an alle anderen Sessions im Raum, damit Master und

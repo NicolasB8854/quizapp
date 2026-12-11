@@ -32,13 +32,12 @@ import type {
   TrueFalseQuestion,
   WarmupRiddleQuestion,
 } from '../types'
-import { MODES, MODES_BY_ID } from '../data/modes'
+import { MODES, MODES_BY_ID, canonicalModeId, normalizeModeIds } from '../data/modes'
 import { TOPICS, sortTopicsAlphabetically } from '../data/topics'
 import {
   getMultipleChoiceByTopic,
   getPictureQuestions,
   clampDifficulty,
-  pickAnyMultipleChoice,
   pickByTargetDifficulty,
   pickQuestion,
   pickTrueFalse,
@@ -85,7 +84,7 @@ export type Phase = 'setup' | 'lobby' | 'playing' | 'scoreboard'
 /** Alle Live-States sind diskriminierte Unions. Genau ein Modus je Zeit-Slot ist aktiv. */
 export interface CategoryDuelLive {
   kind: 'category-duel'
-  /** Punkte pro Frage — konstant für alle Kacheln des Grids. */
+  /** Höchster Punktwert einer Frage (Stufe 5). Der echte Wert steht in `activePoints`. */
   pointsPerQuestion: number
   /**
    * Vorausgewählte Themen für die aktuelle Runde (typisch 12 aus 50).
@@ -96,7 +95,22 @@ export interface CategoryDuelLive {
   battleTopics: Topic[]
   usedTopics: Topic[]
   currentTeamIndex: number
-  phase: 'pick-topic' | 'answering' | 'revealed'
+  /**
+   * pick-topic: Team am Zug wählt (`pendingTopic`) und bestätigt.
+   * answering: Team am Zug antwortet.
+   * steal: Antwort war falsch — die anderen Teams dürfen stehlen (halbe Punkte).
+   */
+  phase: 'pick-topic' | 'answering' | 'steal' | 'revealed'
+  /** Gewähltes, noch nicht bestätigtes Thema. Jede:r im Team darf umwählen. */
+  pendingTopic?: Topic | null
+  /** Start der Themenwahl (ms); nach `pickSeconds` wird die Wahl automatisch bestätigt. */
+  pickStartedAt?: number | null
+  pickSeconds?: number
+  /** Punktwert der aktuellen Frage (nach Schwierigkeit gestaffelt). */
+  activePoints?: number
+  stealTeamId?: string | null
+  stealRenderedIndex?: number | null
+  stealOutcome?: 'correct' | 'wrong' | null
   activeTopic: Topic | null
   activeQuestion: MultipleChoiceQuestion | null
   /** Optionen in Render-Reihenfolge (nach Shuffle). */
@@ -122,6 +136,12 @@ export interface FlashLive {
   phase: 'answering' | 'revealed'
   /** Aktuelle Runden-Antworten pro Team. `null` = noch nicht gewählt. */
   teamAnswers: Record<string, boolean | null>
+  /** Start der aktuellen Behauptung (ms) — Basis für den Tempo-Bonus. */
+  startedAt?: number | null
+  /** teamId → ms nach Start, zu denen zuletzt getippt wurde. */
+  answeredAfterMs?: Record<string, number | null>
+  /** Punkte pro Team in der letzten Auflösung (inkl. Tempo-Bonus). */
+  lastPoints?: Record<string, number>
   scores: Record<string, number>
   usedQuestionIds: string[]
 }
@@ -204,15 +224,19 @@ export interface SprinterLive {
   /** Zeitstempel des Sprint-Starts. UI berechnet remaining. */
   sprintStartedAt: number | null
   sprintDurationSeconds: number
+  /** Index der Frage im laufenden Sprint — jedes Team bekommt dieselbe Stufen-Folge. */
+  sprintQuestionIndex?: number
   pointsPerCorrect: number
   scores: Record<string, number>
   usedQuestionIds: string[]
 }
 
 /**
- * Alles oder Nichts (Punkte-Leiter): fünf MC-Fragen mit stark steigenden Punktwerten.
- * Beide Teams tippen unabhängig, Auflösung erfolgt gemeinsam. Die Difficulty steigt
- * über die Stufen — leichter Einstieg, harter Endgewinn.
+ * Alles oder Nichts (Punkte-Leiter): fünf MC-Fragen, die Punkte wandern in einen
+ * Topf pro Team. Nach jeder richtigen Antwort entscheidet das Team: sichern
+ * (Topf wird zu Modus-Punkten, Team steigt aus) oder weiterspielen. Falsch = der
+ * ungesicherte Topf ist weg. Wer nicht entscheidet, sichert. Nach der letzten
+ * Stufe wird automatisch gesichert. `scores` enthält nur gesicherte Punkte.
  */
 export interface PointsLadderLive {
   kind: 'points-ladder'
@@ -226,25 +250,32 @@ export interface PointsLadderLive {
   /** Verdeckte Team-Antworten für die aktuelle Frage. */
   teamAnswers: Record<string, number | null>
   phase: 'answering' | 'revealed' | 'empty'
+  /** Ungesicherter Topf pro Team. Fehlt bei States vor Welle 2. */
+  pot?: Record<string, number>
+  /** playing = noch dabei, banked = gesichert und ausgestiegen, out = verzockt. */
+  status?: Record<string, LadderTeamStatus>
+  /** Entscheidung nach einer richtigen Antwort (nur in phase 'revealed'). */
+  decisions?: Record<string, 'bank' | 'risk' | null>
   scores: Record<string, number>
   usedQuestionIds: string[]
 }
 
+export type LadderTeamStatus = 'playing' | 'banked' | 'out'
+
 /**
- * Punktejagd (Kategorienbrett): Grid aus Topic-Spalten × Wert-Zeilen. Teams wählen
- * abwechselnd eine Zelle, die Frage wird verdeckt gezeigt, Master markiert wer
- * gebuzzt hat, dieses Team antwortet zuerst. Fehler → das andere Team darf stealen.
- *
- * Prototyp-Layout: 5×3 (statt 5×4 im Konzept), damit die Difficulty-Ladder in jedem
- * Topic ohne Frage-Wiederholung durchhält. Bei ≥4 MC-Fragen pro Topic kann auf
- * 5×4 erweitert werden.
+ * Punktejagd (Kategorienbrett): 5×4-Grid aus Topic-Spalten × Wert-Zeilen. Teams wählen
+ * reihum eine Zelle, wer zuerst buzzert, antwortet. Falsch kostet den Zellwert
+ * (Jeopardy-Regel). Danach dürfen alle anderen Teams buzzern (`steal-buzz`); der
+ * Erstbuzzer stiehlt — richtig +Wert, falsch −Wert.
  */
 export interface CategoryBoardLive {
   kind: 'category-board'
   boardTopics: Topic[]
   cellValues: number[]
   playedCells: Array<{ topic: Topic; valueIndex: number }>
-  phase: 'pick-cell' | 'awaiting-buzz' | 'primary-answer' | 'steal-answer' | 'revealed'
+  phase: 'pick-cell' | 'awaiting-buzz' | 'primary-answer' | 'steal-buzz' | 'steal-answer' | 'revealed'
+  /** Team, das den Steal gebuzzt hat. Fehlt bei States vor Welle 2 (dann: nächstes Team). */
+  stealTeamId?: string | null
   activeCell: { topic: Topic; valueIndex: number } | null
   activeQuestion: MultipleChoiceQuestion | null
   shuffledOptions: string[]
@@ -288,14 +319,17 @@ export interface DuelLive {
   primaryOutcome: 'correct' | 'wrong' | null
   stealOutcome: 'correct' | 'wrong' | null
   pointsPerCorrect: number
+  /** Team-Reihenfolge für die Paarungen (Rückstand zuerst). Fehlt = round.teams. */
+  duelTeamOrder?: string[]
   scores: Record<string, number>
   usedQuestionIds: string[]
 }
 
 /**
- * Elimination: alle Spieler beider Teams stehen im Ring, bekommen reihum eine
- * MC-Frage. Fehler → Ausscheiden. Modus endet, sobald nur noch Spieler eines
- * Teams stehen — deren Team bekommt einen Bonus.
+ * Elimination: Teams antworten reihum, ihre Spieler wechseln sich ab. Jedes Team
+ * hat `ELIM_TEAM_LIVES` Leben (unabhängig von der Teamgröße) — jeder Fehler kostet
+ * eins. Modus endet, wenn nur noch ein Team Leben hat (Bonus) oder nach
+ * `ELIM_MAX_TURNS_PER_TEAM` Runden; dann zählen übrige Leben je 100 Punkte.
  */
 export interface EliminationLive {
   kind: 'elimination'
@@ -309,6 +343,12 @@ export interface EliminationLive {
   phase: 'answering' | 'revealed' | 'finished' | 'empty'
   lastOutcome: 'correct' | 'wrong' | null
   winnerTeamId: string | null
+  /** Leben pro Team. Fehlt bei States vor Welle 2 (wird beim nächsten Zug abgeleitet). */
+  teamLives?: Record<string, number>
+  /** Team-Reihenfolge der Züge (Rückstand zuerst). */
+  teamOrder?: string[]
+  /** Gespielte Züge pro Team — bestimmt, welcher Spieler als Nächstes antwortet. */
+  teamTurns?: Record<string, number>
   scores: Record<string, number>
   usedQuestionIds: string[]
   pointsPerCorrect: number
@@ -335,8 +375,16 @@ export interface ExpertsLive {
   phase: 'setup-experts' | 'question-shown' | 'primary' | 'steal-answer' | 'revealed' | 'empty'
   /** Stufe der aktuellen Frage (0-basiert): Schwierigkeit = currentStep + 1. */
   currentStep: number
-  /** Fragen pro Spieler (aufsteigend schwer). */
+  /** Fragen pro Spieler (nur States vor Welle 2; neu gilt `questionsPerTeam`). */
   questionsPerPlayer: number
+  /** Team-Reihenfolge der Züge. Gesetzt = gleich viele Fragen pro Team. */
+  teamOrder?: string[]
+  /** Fragen pro Team (aufsteigend schwer); Spieler eines Teams wechseln sich ab. */
+  questionsPerTeam?: number
+  /** Heimspiel-Option: Fächer kommen aus den Spielerprofilen. */
+  homeGame?: boolean
+  /** Team, das beim Steal zuerst geantwortet hat. */
+  stealTeamId?: string | null
   /** Punktwert je Stufe, z. B. [100, 200, 300, 400, 500]. */
   pointValues: number[]
   /** Vom aktiven Spieler getippte Option; null bei Timeout/mündlicher Bewertung. */
@@ -385,6 +433,8 @@ export interface GeoLive {
   kind: 'geoguess'
   /** place = Ortsname, hints = Heißer Draht, shape = Länder-Umriss, history = Zeitreise. */
   variant: GeoVariant
+  /** Weltkarte: Variante pro Runde (Mix). Fehlt = alle Runden in `variant`. */
+  variants?: GeoVariant[]
   totalRounds: number
   currentIndex: number
   place: GeoTarget | null
@@ -516,6 +566,11 @@ export type GameAction =
   | { type: 'GO_TO_LOBBY' }
   | { type: 'START_PLAYING' }
   | { type: 'CD_PICK_TOPIC'; topic: Topic }
+  /** Themen-Battle: gewähltes Thema bestätigen (Team am Zug, Host oder Timer). */
+  | { type: 'CD_CONFIRM_TOPIC' }
+  /** Themen-Battle: anderes Team stiehlt nach falscher Antwort (erste Antwort zählt). */
+  | { type: 'CD_STEAL_ANSWER'; teamId: string; renderedIndex: number }
+  | { type: 'CD_STEAL_PASS' }
   | { type: 'CD_SELECT_ANSWER'; renderedIndex: number }
   | { type: 'CD_NEXT_TURN' }
   | { type: 'FLASH_SET_ANSWER'; teamId: string; answer: boolean }
@@ -555,10 +610,14 @@ export type GameAction =
   | { type: 'YEAR_REVEAL' }
   | { type: 'YEAR_NEXT' }
   | { type: 'LADDER_REVEAL' }
+  /** Alles oder Nichts: nach richtiger Antwort sichern oder weiterspielen. */
+  | { type: 'LADDER_DECIDE'; teamId: string; choice: 'bank' | 'risk' }
   | { type: 'LADDER_NEXT' }
   | { type: 'BOARD_PICK_CELL'; topic: Topic; valueIndex: number }
   | { type: 'BOARD_BUZZER'; teamId: string }
   | { type: 'BOARD_ANSWER'; renderedIndex: number }
+  /** Punktejagd: niemand will stehlen. */
+  | { type: 'BOARD_STEAL_PASS' }
   | { type: 'BOARD_NEXT' }
   | { type: 'DUEL_SET_PLAYER'; teamId: string; playerId: string }
   | { type: 'DUEL_BUZZER'; teamId: string }
@@ -573,7 +632,10 @@ export type GameAction =
   | { type: 'EXPERTS_SHOW_OPTIONS' }
   /** Fachrunde: aktiver Spieler tippt eine Option, Auswertung automatisch. */
   | { type: 'EXPERTS_PRIMARY_ANSWER'; renderedIndex: number }
-  | { type: 'EXPERTS_STEAL_ANSWER'; renderedIndex: number }
+  /** Steal: `teamId` = stehlendes Team (erstes zählt); ohne = nächstes Team (alt). */
+  | { type: 'EXPERTS_STEAL_ANSWER'; renderedIndex: number; teamId?: string }
+  /** Fachrunde: Heimspiel-Option — Fächer aus den Profilen übernehmen. */
+  | { type: 'EXPERTS_SET_HOME_GAME'; enabled: boolean }
   | { type: 'EXPERTS_NEXT' }
   | { type: 'ADD_PLAYER'; teamId: string | null; playerId?: string; playerName?: string }
   | { type: 'INIT_MULTIPLAYER_ROUND' }
@@ -674,15 +736,27 @@ function countPlayersInTeam(players: readonly Player[], teamId: string | null): 
 
 // ---------- Reducer -----------------------------------------------------------
 
-function initCategoryDuel(teams: Team[], players: readonly Player[]): CategoryDuelLive {
+/** Themen-Battle: Sekunden, bis eine gewählte Kachel automatisch bestätigt wird. */
+export const CD_PICK_SECONDS = 20
+/** Themen-Battle: Punkte nach Schwierigkeit — schwere Lieblingsthemen lohnen sich. */
+export const CD_POINTS_BY_DIFFICULTY: readonly number[] = [300, 350, 400, 450, 500]
+
+export function categoryDuelPoints(difficulty: Difficulty | undefined): number {
+  return CD_POINTS_BY_DIFFICULTY[(difficulty ?? 3) - 1] ?? 400
+}
+
+function initCategoryDuel(teams: Team[], players: readonly Player[], startTeamIndex = 0): CategoryDuelLive {
   const profile = computeInterestProfile(players)
   return {
     kind: 'category-duel',
-    pointsPerQuestion: 500,
+    pointsPerQuestion: CD_POINTS_BY_DIFFICULTY[CD_POINTS_BY_DIFFICULTY.length - 1],
     battleTopics: pickBattleTopics(profile),
     usedTopics: [],
-    currentTeamIndex: 0,
+    currentTeamIndex: startTeamIndex,
     phase: 'pick-topic',
+    pendingTopic: null,
+    pickStartedAt: Date.now(),
+    pickSeconds: CD_PICK_SECONDS,
     activeTopic: null,
     activeQuestion: null,
     shuffledOptions: [],
@@ -708,9 +782,22 @@ function initFlash(teams: Team[], players: readonly Player[], deps: ReducerDeps)
     activeQuestion: first,
     phase: 'answering',
     teamAnswers: Object.fromEntries(teams.map((t) => [t.id, null])),
+    startedAt: Date.now(),
+    answeredAfterMs: Object.fromEntries(teams.map((t) => [t.id, null])),
+    lastPoints: {},
     scores: Object.fromEntries(teams.map((t) => [t.id, 0])),
     usedQuestionIds: [],
   }
+}
+
+/** Blitzrunde: maximaler Tempo-Bonus (sofort), linear bis 0 nach `FLASH_BONUS_MS`. */
+export const FLASH_SPEED_BONUS = 50
+export const FLASH_BONUS_MS = 10_000
+
+export function flashSpeedBonus(answeredAfterMs: number | null | undefined): number {
+  if (answeredAfterMs === null || answeredAfterMs === undefined) return 0
+  const t = Math.min(1, Math.max(0, answeredAfterMs / FLASH_BONUS_MS))
+  return Math.round((FLASH_SPEED_BONUS * (1 - t)) / 10) * 10
 }
 
 /**
@@ -752,111 +839,6 @@ function getPlayerTagsForTopic(player: Player, topic: Topic): readonly string[] 
 }
 
 /**
- * Baut die Spotlight-Runde: Team-alternierende Reihenfolge über alle Spieler mit
- * Interessen. Team A p0, Team B p0, Team A p1, Team B p1, ... Damit wechselt der
- * Bühnenscheinwerfer regelmäßig die Seite.
- */
-function buildSpotlightOrder(
-  teams: readonly Team[],
-  players: readonly Player[],
-): string[] {
-  const eligiblePerTeam = teams.map((team) =>
-    players.filter((p) => p.teamId === team.id && p.interests.length > 0),
-  )
-  const maxLen = Math.max(0, ...eligiblePerTeam.map((list) => list.length))
-  const order: string[] = []
-  for (let i = 0; i < maxLen; i++) {
-    for (const list of eligiblePerTeam) {
-      if (i < list.length) order.push(list[i].id)
-    }
-  }
-  return order
-}
-
-function initSpotlight(teams: Team[], players: readonly Player[], deps: ReducerDeps): SpotlightLive {
-  const order = buildSpotlightOrder(teams, players)
-  const scores = Object.fromEntries(teams.map((t) => [t.id, 0]))
-
-  if (order.length === 0) {
-    // Kein Spieler mit Interessen — Modus wird als „empty" angezeigt und übersprungen.
-    return {
-      kind: 'player-spotlight',
-      playerOrder: [],
-      currentIndex: 0,
-      activePlayerId: null,
-      activeTopic: null,
-      activeQuestion: null,
-      shuffledOptions: [],
-      correctRenderedIndex: 0,
-      phase: 'empty',
-      stealRenderedIndex: null,
-      primaryRenderedIndex: null,
-      primaryOutcome: null,
-      stealOutcome: null,
-      scores,
-      usedQuestionIds: [],
-      pointsPerCorrect: 500,
-    }
-  }
-
-  const firstPlayerId = order[0]
-  const firstPlayer = players.find((p) => p.id === firstPlayerId)!
-  const topic = pickTopicForPlayer(firstPlayer)!
-  const excluded = new Set<string>()
-  for (const id of deps.getAskedQuestionIds()) excluded.add(id)
-  // Session H: Difficulty-Match anhand des Spieler-Levels für sein Topic.
-  // Session AB: Zusätzlich Tag-Match auf Sub-Interessen des Spielers.
-  const level = getPlayerLevelForTopic(firstPlayer, topic)
-  const preferredTags = getPlayerTagsForTopic(firstPlayer, topic)
-  const question = pickQuestion(topic, excluded, level, preferredTags)
-
-  if (!question) {
-    // Topic hat keine MC-Fragen im Katalog — Modus trotzdem starten, empty-Style.
-    return {
-      kind: 'player-spotlight',
-      playerOrder: [],
-      currentIndex: 0,
-      activePlayerId: null,
-      activeTopic: null,
-      activeQuestion: null,
-      shuffledOptions: [],
-      correctRenderedIndex: 0,
-      phase: 'empty',
-      stealRenderedIndex: null,
-      primaryRenderedIndex: null,
-      primaryOutcome: null,
-      stealOutcome: null,
-      scores,
-      usedQuestionIds: [],
-      pointsPerCorrect: 500,
-    }
-  }
-
-  const shuffle = shuffleWithMapping(
-    question.options,
-    `spotlight:${firstPlayerId}:${question.id}`,
-  )
-  return {
-    kind: 'player-spotlight',
-    playerOrder: order,
-    currentIndex: 0,
-    activePlayerId: firstPlayerId,
-    activeTopic: topic,
-    activeQuestion: question,
-    shuffledOptions: shuffle.shuffled,
-    correctRenderedIndex: shuffle.renderedIndexOf(question.correctIndex),
-    phase: 'primary',
-    stealRenderedIndex: null,
-    primaryRenderedIndex: null,
-    primaryOutcome: null,
-    stealOutcome: null,
-    scores,
-    usedQuestionIds: [],
-    pointsPerCorrect: 500,
-  }
-}
-
-/**
  * Fachrunde: Punkte, Timer, halbe Punkte beim Steal.
  */
 export const EXPERTS_POINT_VALUES = [100, 200, 300, 400, 500] as const
@@ -873,6 +855,45 @@ export function expertsTurn(index: number, playerCount: number): { playerIndex: 
   return { playerIndex: index % n, step: Math.floor(index / n) }
 }
 
+/** Fragen pro Team in der Fachrunde — unabhängig von der Teamgröße. */
+export const EXPERTS_QUESTIONS_PER_TEAM = EXPERTS_POINT_VALUES.length
+
+/**
+ * Fachrunde-Zugfolge pro Team (Welle 2): Zug i → Team teamOrder[i % T], dessen
+ * k-ter Zug (k = floor(i / T)) hat Stufe k. Im Team wechseln sich die Spieler ab
+ * (k % Mitglieder). So bekommt jedes Team gleich viele Fragen derselben Stufen.
+ */
+export function expertsTeamTurn(index: number, teamCount: number): { teamIndex: number; step: number } {
+  const n = Math.max(1, teamCount)
+  return { teamIndex: index % n, step: Math.floor(index / n) }
+}
+
+/** Spieler + Stufe für Zug `i` (neue Team-Logik oder alte Spieler-Logik). */
+function expertsSlot(
+  live: ExpertsLive,
+  i: number,
+  players: readonly Player[],
+): { playerId: string | null; step: number } {
+  if (live.teamOrder && live.teamOrder.length > 0) {
+    const { teamIndex, step } = expertsTeamTurn(i, live.teamOrder.length)
+    const teamId = live.teamOrder[teamIndex]
+    const members = live.playerOrder.filter(
+      (id) => live.expertise[id] && players.find((p) => p.id === id)?.teamId === teamId,
+    )
+    if (members.length === 0) return { playerId: null, step }
+    return { playerId: members[step % members.length], step }
+  }
+  const { playerIndex, step } = expertsTurn(i, live.playerOrder.length)
+  return { playerId: live.playerOrder[playerIndex] ?? null, step }
+}
+
+function expertsTotalTurns(live: ExpertsLive): number {
+  if (live.teamOrder && live.teamOrder.length > 0) {
+    return live.teamOrder.length * (live.questionsPerTeam ?? EXPERTS_QUESTIONS_PER_TEAM)
+  }
+  return live.playerOrder.length * live.questionsPerPlayer
+}
+
 /**
  * Lädt den Zug `index` (oder den nächsten spielbaren danach). Gibt null zurück,
  * wenn alle Züge gespielt sind.
@@ -882,14 +903,14 @@ function loadExpertsTurn(
   index: number,
   usedQuestionIds: readonly string[],
   deps: ReducerDeps,
+  players: readonly Player[],
 ): ExpertsLive | null {
-  const n = live.playerOrder.length
-  const total = n * live.questionsPerPlayer
+  const total = expertsTotalTurns(live)
   const excluded = new Set(usedQuestionIds)
   for (const id of deps.getAskedQuestionIds()) excluded.add(id)
   for (let i = index; i < total; i++) {
-    const { playerIndex, step } = expertsTurn(i, n)
-    const playerId = live.playerOrder[playerIndex]
+    const { playerId, step } = expertsSlot(live, i, players)
+    if (!playerId) continue
     const topic = live.expertise[playerId]
     if (!topic) continue
     const question = pickByTargetDifficulty(excluded, clampDifficulty(step + 1), topic)
@@ -909,43 +930,30 @@ function loadExpertsTurn(
       soloStartedAt: null,
       primaryOutcome: null,
       stealOutcome: null,
+      stealTeamId: null,
       primaryRenderedIndex: null,
     }
   }
   return null
 }
 
-function initExperts(teams: Team[], players: readonly Player[]): ExpertsLive {
-  const scores = Object.fromEntries(teams.map((t) => [t.id, 0]))
-  const playerOrder = buildEliminationOrder(teams, players)
-  // Wenn keine Spieler vorhanden → sofort Empty. Interessen spielen hier keine Rolle,
-  // aber der buildEliminationOrder liefert eine faire Team-Alternation.
-  if (playerOrder.length === 0) {
-    return {
-      kind: 'experts',
-      playerOrder: [],
-      currentIndex: 0,
-      activePlayerId: null,
-      activeQuestion: null,
-      shuffledOptions: [],
-      correctRenderedIndex: 0,
-      phase: 'empty',
-      expertise: {},
-      soloStartedAt: null,
-      soloDurationSeconds: EXPERTS_TIMER_SECONDS,
-      primaryOutcome: null,
-      stealOutcome: null,
-      scores,
-      usedQuestionIds: [],
-      pointsPerCorrect: EXPERTS_POINT_VALUES[0],
-      currentStep: 0,
-      questionsPerPlayer: EXPERTS_QUESTIONS_PER_PLAYER,
-      pointValues: [...EXPERTS_POINT_VALUES],
-      primaryRenderedIndex: null,
-    }
+/** Heimspiel: Fach = stärkstes Interesse aus dem Profil (Spieler ohne Interessen behalten ihre Wahl). */
+function homeGameExpertise(
+  expertise: Record<string, Topic | null>,
+  players: readonly Player[],
+): Record<string, Topic | null> {
+  const next = { ...expertise }
+  for (const id of Object.keys(next)) {
+    const player = players.find((p) => p.id === id)
+    const topic = player ? pickTopicForPlayer(player) : null
+    if (topic && getMultipleChoiceByTopic(topic).length > 0) next[id] = topic
   }
-  // Setup-Phase: alle Spieler bekommen expertise:null als Startwert.
-  return {
+  return next
+}
+
+function initExperts(teams: Team[], players: readonly Player[], opts: { homeGame?: boolean } = {}): ExpertsLive {
+  const playerOrder = buildEliminationOrder(teams, players)
+  const base: ExpertsLive = {
     kind: 'experts',
     playerOrder,
     currentIndex: 0,
@@ -953,20 +961,28 @@ function initExperts(teams: Team[], players: readonly Player[]): ExpertsLive {
     activeQuestion: null,
     shuffledOptions: [],
     correctRenderedIndex: 0,
-    phase: 'setup-experts',
-    expertise: Object.fromEntries(playerOrder.map((id) => [id, null])),
+    phase: playerOrder.length === 0 ? 'empty' : 'setup-experts',
+    expertise: {},
     soloStartedAt: null,
     soloDurationSeconds: EXPERTS_TIMER_SECONDS,
     primaryOutcome: null,
     stealOutcome: null,
-    scores,
+    stealTeamId: null,
+    scores: Object.fromEntries(teams.map((t) => [t.id, 0])),
     usedQuestionIds: [],
     pointsPerCorrect: EXPERTS_POINT_VALUES[0],
     currentStep: 0,
     questionsPerPlayer: EXPERTS_QUESTIONS_PER_PLAYER,
+    questionsPerTeam: EXPERTS_QUESTIONS_PER_TEAM,
+    teamOrder: teams.map((t) => t.id),
+    homeGame: !!opts.homeGame,
     pointValues: [...EXPERTS_POINT_VALUES],
     primaryRenderedIndex: null,
   }
+  if (playerOrder.length === 0) return base
+  // Setup-Phase: alle Spieler bekommen expertise:null als Startwert (Heimspiel: aus dem Profil).
+  const empty: Record<string, Topic | null> = Object.fromEntries(playerOrder.map((id) => [id, null]))
+  return { ...base, expertise: opts.homeGame ? homeGameExpertise(empty, players) : empty }
 }
 
 /**
@@ -1005,87 +1021,96 @@ export function eliminationDifficulty(askedCount: number, playerCount: number): 
   return clampDifficulty(1 + Math.floor(askedCount / Math.max(1, playerCount)))
 }
 
-function initElimination(teams: Team[], players: readonly Player[], deps: ReducerDeps): EliminationLive {
-  const scores = Object.fromEntries(teams.map((t) => [t.id, 0]))
-  const playerOrder = buildEliminationOrder(teams, players)
-  if (playerOrder.length === 0) {
-    return {
-      kind: 'elimination',
-      playerOrder: [],
-      eliminatedIds: [],
-      currentPlayerIndex: 0,
-      activePlayerId: null,
-      activeQuestion: null,
-      shuffledOptions: [],
-      correctRenderedIndex: 0,
-      phase: 'empty',
-      lastOutcome: null,
-      winnerTeamId: null,
-      scores,
-      usedQuestionIds: [],
-      pointsPerCorrect: ELIM_POINTS,
-      survivorBonus: ELIM_SURVIVOR_BONUS,
-    }
-  }
+/** Leben pro Team — gleich für alle Teamgrößen. */
+export const ELIM_TEAM_LIVES = 3
+/** Spätestens nach so vielen Zügen pro Team endet die Elimination. */
+export const ELIM_MAX_TURNS_PER_TEAM = 8
+/** Punkte pro übrigem Leben am Ende. */
+export const ELIM_LIFE_POINTS = 100
 
-  const firstPlayerId = playerOrder[0]
-  const excluded = new Set<string>()
-  for (const id of deps.getAskedQuestionIds()) excluded.add(id)
-  const question = pickByTargetDifficulty(excluded, eliminationDifficulty(0, playerOrder.length))
-  if (!question) {
-    return {
-      kind: 'elimination',
-      playerOrder,
-      eliminatedIds: [],
-      currentPlayerIndex: 0,
-      activePlayerId: firstPlayerId,
-      activeQuestion: null,
-      shuffledOptions: [],
-      correctRenderedIndex: 0,
-      phase: 'empty',
-      lastOutcome: null,
-      winnerTeamId: null,
-      scores,
-      usedQuestionIds: [],
-      pointsPerCorrect: ELIM_POINTS,
-      survivorBonus: ELIM_SURVIVOR_BONUS,
-    }
-  }
+function teamOfPlayer(players: readonly Player[], playerId: string): string | null {
+  return players.find((p) => p.id === playerId)?.teamId ?? null
+}
 
-  const shuffle = shuffleWithMapping(
-    question.options,
-    `elim:0:${firstPlayerId}:${question.id}`,
-  )
+/** Spieler, der für `teamId` beim `turn`-ten Zug antwortet (Rotation im Team). */
+function elimPlayerFor(
+  playerOrder: readonly string[],
+  players: readonly Player[],
+  teamId: string,
+  turn: number,
+): string | null {
+  const members = playerOrder.filter((id) => teamOfPlayer(players, id) === teamId)
+  return members.length > 0 ? members[turn % members.length] : null
+}
+
+function emptyElimination(teams: readonly Team[], playerOrder: string[], activePlayerId: string | null): EliminationLive {
   return {
     kind: 'elimination',
     playerOrder,
     eliminatedIds: [],
     currentPlayerIndex: 0,
-    activePlayerId: firstPlayerId,
-    activeQuestion: question,
-    shuffledOptions: shuffle.shuffled,
-    correctRenderedIndex: shuffle.renderedIndexOf(question.correctIndex),
-    phase: 'answering',
+    activePlayerId,
+    activeQuestion: null,
+    shuffledOptions: [],
+    correctRenderedIndex: 0,
+    phase: 'empty',
     lastOutcome: null,
     winnerTeamId: null,
-    scores,
+    scores: Object.fromEntries(teams.map((t) => [t.id, 0])),
     usedQuestionIds: [],
     pointsPerCorrect: ELIM_POINTS,
     survivorBonus: ELIM_SURVIVOR_BONUS,
   }
 }
 
+function initElimination(teams: Team[], players: readonly Player[], deps: ReducerDeps): EliminationLive {
+  const playerOrder = buildEliminationOrder(teams, players)
+  const teamOrder = teams.map((t) => t.id).filter((id) => players.some((p) => p.teamId === id))
+  if (playerOrder.length === 0 || teamOrder.length === 0) return emptyElimination(teams, [], null)
+
+  const firstPlayerId = elimPlayerFor(playerOrder, players, teamOrder[0], 0)!
+  const excluded = new Set<string>()
+  for (const id of deps.getAskedQuestionIds()) excluded.add(id)
+  const question = pickByTargetDifficulty(excluded, eliminationDifficulty(0, teamOrder.length))
+  if (!question) return emptyElimination(teams, playerOrder, firstPlayerId)
+
+  const shuffle = shuffleWithMapping(
+    question.options,
+    `elim:0:${firstPlayerId}:${question.id}`,
+  )
+  return {
+    ...emptyElimination(teams, playerOrder, firstPlayerId),
+    currentPlayerIndex: playerOrder.indexOf(firstPlayerId),
+    activeQuestion: question,
+    shuffledOptions: shuffle.shuffled,
+    correctRenderedIndex: shuffle.renderedIndexOf(question.correctIndex),
+    phase: 'answering',
+    teamLives: Object.fromEntries(teamOrder.map((id) => [id, ELIM_TEAM_LIVES])),
+    teamOrder,
+    teamTurns: Object.fromEntries(teamOrder.map((id) => [id, 0])),
+  }
+}
+
 /**
  * Duell 1:1: Anzahl Duelle und Punktwert pro richtige Antwort.
  */
-const DUEL_TOTAL = 5
+export const DUEL_TOTAL = 6
+/** Schwierigkeit pro Duell: steigt von leicht bis Experte. */
+export const DUEL_CURVE: readonly Difficulty[] = [1, 2, 3, 3, 4, 5]
 const DUEL_POINTS = 300
 
 /**
- * Wählt das duellierende Team-Paar für ein Duell mit Index `duelIndex`.
- * Deterministische Round-Robin-Rotation: (0,1), (1,2), (2,3), (3,0), (0,1), …
- * Bei 2 Teams treten immer beide an; bei 3-4 Teams läuft die Rotation modulo N.
+ * Duell-Paarungen so, dass jedes Team gleich oft antritt (6 Duelle):
+ *   2 Teams: immer A–B (je 6)
+ *   3 Teams: A–B, B–C, C–A, zweimal (je 4)
+ *   4 Teams: jede Paarung genau einmal (je 3)
  */
+export function duelPairIndices(teamCount: number): Array<[number, number]> {
+  if (teamCount <= 2) return [[0, 1]]
+  if (teamCount === 3) return [[0, 1], [1, 2], [2, 0]]
+  return [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]]
+}
+
 function pickDuelingPair(teams: readonly Team[], duelIndex: number): [string, string] {
   const n = teams.length
   if (n < 2) {
@@ -1093,9 +1118,9 @@ function pickDuelingPair(teams: readonly Team[], duelIndex: number): [string, st
     const only = teams[0]?.id ?? 'team-a'
     return [only, only]
   }
-  const first = teams[duelIndex % n].id
-  const second = teams[(duelIndex + 1) % n].id
-  return [first, second]
+  const pairs = duelPairIndices(n)
+  const [a, b] = pairs[duelIndex % pairs.length]
+  return [teams[a].id, teams[b].id]
 }
 
 function initDuel(teams: Team[]): DuelLive {
@@ -1105,6 +1130,7 @@ function initDuel(teams: Team[]): DuelLive {
     totalDuels: DUEL_TOTAL,
     currentIndex: 0,
     duelingTeamIds: pickDuelingPair(teams, 0),
+    duelTeamOrder: teams.map((t) => t.id),
     duelPlayers: Object.fromEntries(teams.map((t) => [t.id, null])),
     phase: 'setup-duel',
     activeQuestion: null,
@@ -1125,8 +1151,8 @@ function initDuel(teams: Team[]): DuelLive {
  */
 const BOARD_COLUMNS = 5
 const BOARD_VALUES = [100, 200, 300, 400] as const
-/** Level je Board-Reihe: Reihe 0 = leicht (bisschen=2), Reihe 3 = experten (nerd=5). */
-const BOARD_LEVELS: PlayerInterest['level'][] = [2, 3, 3, 5]
+/** Level je Board-Reihe: jede Reihe eine Stufe schwerer (100 = 2 … 400 = 5). */
+export const BOARD_LEVELS: PlayerInterest['level'][] = [2, 3, 4, 5]
 
 /**
  * Wählt `count` Topics für einen Modus, gewichtet nach Team-Interessen.
@@ -1197,7 +1223,7 @@ function pickBattleTopics(profile: ReturnType<typeof computeInterestProfile>): T
   return sortTopicsAlphabetically(pickTopicsWeighted(profile, BATTLE_TOPIC_COUNT))
 }
 
-function initCategoryBoard(teams: Team[], players: readonly Player[]): CategoryBoardLive {
+function initCategoryBoard(teams: Team[], players: readonly Player[], firstPickerId?: string): CategoryBoardLive {
   const scores = Object.fromEntries(teams.map((t) => [t.id, 0]))
   const profile = computeInterestProfile(players)
   const boardTopics = pickBoardTopics(profile)
@@ -1216,14 +1242,17 @@ function initCategoryBoard(teams: Team[], players: readonly Player[]): CategoryB
     stealOutcome: null,
     scores,
     usedQuestionIds: [],
-    cellPickerTeamId: teams[0]?.id ?? null,
+    cellPickerTeamId: firstPickerId ?? teams[0]?.id ?? null,
+    stealTeamId: null,
   }
 }
 
 /**
- * Punkte-Leiter: Werte pro Stufe. Klassischer Millionär-Aufstieg, Prototyp-Höchstwert 5.000.
+ * Punkte-Leiter: Wert pro Stufe, der in den Topf wandert. Ausbalanciert: Die letzte
+ * Stufe (800) ist weniger wert als die vier davor zusammen (1.100) — die Entscheidung
+ * „sichern oder weiter" zählt, nicht nur die letzte Frage.
  */
-const LADDER_VALUES = [200, 500, 1000, 2500, 5000] as const
+export const LADDER_VALUES = [100, 200, 300, 500, 800] as const
 
 /**
  * Difficulty-Präferenz pro Ladder-Stufe. Frühe Fragen leicht, spätere schwer.
@@ -1231,14 +1260,12 @@ const LADDER_VALUES = [200, 500, 1000, 2500, 5000] as const
  */
 /** Feste Schwierigkeit pro Ladder-Stufe: 1 → 5, wie beim Millionär. */
 /**
- * Modi fürs Stechen: alle Teams tippen parallel, Länge über einen Zähler kürzbar.
- * Wert = Anzahl Runden in der Kurzform.
+ * Modi fürs Stechen: nur fein (stufenlos) gewertete Modi, damit es selten erneut
+ * unentschieden ausgeht. Wert = Anzahl Runden in der Kurzform.
  */
 export const TIEBREAK_MODES: Partial<Record<GameModeId, number>> = {
-  flash: 4,
-  'points-ladder': 3,
+  'world-map': 3,
   blindguess: 3,
-  geoguess: 3,
   'song-year': 3,
 }
 /** Nach so vielen Stechen ohne Entscheidung bleibt es beim Remis. */
@@ -1264,8 +1291,9 @@ function shortenLive(live: LiveGame, rounds: number): LiveGame {
 }
 
 /**
- * Startet ein Stechen (zufälliger Modus, der Inhalte hat) oder liefert null,
- * wenn keiner spielbar ist.
+ * Startet ein Stechen (zufälliger fein gewerteter Modus mit Inhalt) oder liefert
+ * null, wenn keiner spielbar ist. Es spielen nur die Gleichstands-Teams, die
+ * anderen schauen zu.
  */
 function startTiebreak(
   state: GameState,
@@ -1275,6 +1303,8 @@ function startTiebreak(
   random: () => number = Math.random,
 ): GameState | null {
   if (!state.round) return null
+  const tiedTeams = state.round.teams.filter((t) => teamIds.includes(t.id))
+  if (tiedTeams.length < 2) return null
   const candidates = (Object.keys(TIEBREAK_MODES) as GameModeId[]).filter((id) => MODES_BY_ID[id])
   // Zufällige Reihenfolge, der erste Modus mit Inhalt gewinnt.
   const order = candidates
@@ -1282,7 +1312,7 @@ function startTiebreak(
     .sort((a, b) => a.r - b.r)
     .map((x) => x.id)
   for (const modeId of order) {
-    const live = initLiveFor(modeId, state.round.teams, state.round.players, deps)
+    const live = initLiveFor(modeId, tiedTeams, state.round.players, deps, { tiebreak: true })
     if (!live || (live as { phase?: string }).phase === 'empty') continue
     return {
       ...state,
@@ -1295,16 +1325,65 @@ function startTiebreak(
   return null
 }
 
-/** Ab so vielen Modi gilt der letzte als Finale mit doppelten Match-Punkten. */
+/** Ab so vielen gewerteten Modi gilt der letzte gewertete als Finale (×2). */
 export const FINALE_MIN_MODES = 3
 
 /**
- * Match-Punkte für den Sieg im Modus `modeIndex` von `totalModes`.
- * Aufholjagd: Im Finale (letzter Modus, ab 3 Modi) zählt der Sieg doppelt,
- * damit der Abend bis zum Schluss offen bleibt.
+ * Index des Finales in `gameModes`: der letzte Modus mit Wertung, sofern es
+ * mindestens `FINALE_MIN_MODES` gewertete Modi gibt. Sonst -1. (Klick! am Ende
+ * schluckt so nicht mehr das Finale.)
  */
-export function matchPointsForMode(modeIndex: number, totalModes: number): number {
-  return totalModes >= FINALE_MIN_MODES && modeIndex === totalModes - 1 ? 2 : 1
+export function finaleModeIndex(gameModes: readonly GameModeId[]): number {
+  const scoring = gameModes
+    .map((id, i) => (MODES_BY_ID[id]?.scoresMatchPoint ? i : -1))
+    .filter((i) => i >= 0)
+  return scoring.length >= FINALE_MIN_MODES ? scoring[scoring.length - 1] : -1
+}
+
+/** Faktor auf die Platzierungspunkte: im Finale ×2, sonst ×1. */
+export function matchPointMultiplier(modeIndex: number, gameModes: readonly GameModeId[]): number {
+  return modeIndex === finaleModeIndex(gameModes) ? 2 : 1
+}
+
+/**
+ * Platzierungspunkte statt „Sieger kriegt alles": bei n Teams bekommt Platz 1
+ * n−1 Punkte, der Letzte 0 (4 Teams 3/2/1/0, 3 Teams 2/1/0, 2 Teams 1/0).
+ * Gleichstand teilt sich die höhere Platzierung.
+ */
+export function placementPoints(scores: Record<string, number>, teamIds: readonly string[]): Record<string, number> {
+  const n = teamIds.length
+  return Object.fromEntries(
+    teamIds.map((id) => {
+      const mine = scores[id] ?? 0
+      const better = teamIds.filter((other) => (scores[other] ?? 0) > mine).length
+      return [id, Math.max(0, n - 1 - better)]
+    }),
+  )
+}
+
+/** Teams nach Match-Punkten aufsteigend (Rückstand zuerst), bei Gleichstand Original-Reihenfolge. */
+export function trailingFirst(teams: readonly Team[], matchPoints: Record<string, number>): Team[] {
+  return teams
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (matchPoints[a.t.id] ?? 0) - (matchPoints[b.t.id] ?? 0) || a.i - b.i)
+    .map((x) => x.t)
+}
+
+/**
+ * Match-Punkte, die ein Ergebnis vergeben hat. Ergebnisse vor Welle 2 haben kein
+ * `matchPointsAwarded` — dann galt „Sieger +1" (Finale +2).
+ */
+export function awardedMatchPoints(
+  result: GameResult,
+  index: number,
+  gameModes: readonly GameModeId[],
+): Record<string, number> {
+  if (result.matchPointsAwarded) return result.matchPointsAwarded
+  if (!result.winnerTeamId) return {}
+  if (result.tiebreak) return { [result.winnerTeamId]: 1 }
+  if (!MODES_BY_ID[result.gameModeId]?.scoresMatchPoint) return {}
+  const legacyFinale = gameModes.length >= FINALE_MIN_MODES && index === gameModes.length - 1
+  return { [result.winnerTeamId]: legacyFinale ? 2 : 1 }
 }
 
 export const LADDER_DIFFICULTIES: readonly Difficulty[] = [1, 2, 3, 4, 5]
@@ -1402,11 +1481,16 @@ function pickPlace(variant: GeoVariant, used: ReadonlySet<string>, step: number)
   return pool[0]
 }
 
+/** Weltkarte: 8 Runden gemischt — 3 Orte, 3 Ereignisse, 2 Umrisse. */
+export const WORLD_MAP_VARIANTS: readonly GeoVariant[] = ['place', 'history', 'shape', 'place', 'history', 'place', 'shape', 'history']
+
 function loadGeoRound(base: GeoLive, teams: readonly Team[], index: number, used: Set<string>): GeoLive | null {
-  const place = pickPlace(base.variant, used, index)
+  const variant = base.variants?.[index] ?? base.variant
+  const place = pickPlace(variant, used, index)
   if (!place) return null
   return {
     ...base,
+    variant,
     currentIndex: index,
     place,
     revealedHints: 1,
@@ -1417,11 +1501,12 @@ function loadGeoRound(base: GeoLive, teams: readonly Team[], index: number, used
   }
 }
 
-function initGeo(teams: Team[], deps: ReducerDeps, variant: GeoVariant = 'place'): GeoLive {
+function initGeo(teams: Team[], deps: ReducerDeps, variant: GeoVariant = 'place', variants?: readonly GeoVariant[]): GeoLive {
   const base: GeoLive = {
     kind: 'geoguess',
-    variant,
-    totalRounds: geoCurve(variant).length,
+    variant: variants?.[0] ?? variant,
+    ...(variants ? { variants: [...variants] } : {}),
+    totalRounds: variants ? variants.length : geoCurve(variant).length,
     currentIndex: 0,
     place: null,
     revealedHints: 1,
@@ -1572,6 +1657,9 @@ function initPointsLadder(teams: Team[], deps: ReducerDeps): PointsLadderLive {
       correctRenderedIndex: 0,
       teamAnswers: Object.fromEntries(teams.map((t) => [t.id, null])),
       phase: 'empty',
+      pot: Object.fromEntries(teams.map((t) => [t.id, 0])),
+      status: Object.fromEntries(teams.map((t) => [t.id, 'playing' as const])),
+      decisions: Object.fromEntries(teams.map((t) => [t.id, null])),
       scores,
       usedQuestionIds: [],
     }
@@ -1591,8 +1679,25 @@ function initPointsLadder(teams: Team[], deps: ReducerDeps): PointsLadderLive {
     correctRenderedIndex: shuffle.renderedIndexOf(first.correctIndex),
     teamAnswers: Object.fromEntries(teams.map((t) => [t.id, null])),
     phase: 'answering',
+    pot: Object.fromEntries(teams.map((t) => [t.id, 0])),
+    status: Object.fromEntries(teams.map((t) => [t.id, 'playing' as const])),
+    decisions: Object.fromEntries(teams.map((t) => [t.id, null])),
     scores,
     usedQuestionIds: [],
+  }
+}
+
+/** Ladder-Status für States vor Welle 2 (alle spielen noch, Topf leer). */
+function ladderState(live: PointsLadderLive): {
+  pot: Record<string, number>
+  status: Record<string, LadderTeamStatus>
+  decisions: Record<string, 'bank' | 'risk' | null>
+} {
+  const ids = Object.keys(live.teamAnswers)
+  return {
+    pot: live.pot ?? Object.fromEntries(ids.map((id) => [id, 0])),
+    status: live.status ?? Object.fromEntries(ids.map((id) => [id, 'playing' as const])),
+    decisions: live.decisions ?? Object.fromEntries(ids.map((id) => [id, null])),
   }
 }
 
@@ -1609,12 +1714,22 @@ function resumeSprint(live: SprinterLive): SprinterLive {
   }
 }
 
+/**
+ * Sprinter: feste Stufen-Folge für jeden Sprint. Jedes Team bekommt dieselbe
+ * Mischung (nicht dieselben Fragen, die hätten die anderen schon gehört).
+ */
+export const SPRINT_CURVE: readonly Difficulty[] = [2, 2, 3, 2, 3, 3, 2, 4, 3, 2, 3, 4]
+
+export function sprintDifficulty(questionIndex: number): Difficulty {
+  return SPRINT_CURVE[questionIndex % SPRINT_CURVE.length]
+}
+
 function initSprinter(teams: Team[], deps: ReducerDeps): SprinterLive {
   const scores = Object.fromEntries(teams.map((t) => [t.id, 0]))
   const excluded = new Set<string>()
   for (const id of deps.getAskedQuestionIds()) excluded.add(id)
   const firstTeam = teams[0]
-  const first = pickAnyMultipleChoice(excluded)
+  const first = pickByTargetDifficulty(excluded, sprintDifficulty(0))
 
   if (!first) {
     // Kein MC-Content im Katalog — zwischen-Teams-Phase, wird beim ersten
@@ -1630,6 +1745,7 @@ function initSprinter(teams: Team[], deps: ReducerDeps): SprinterLive {
       phase: 'between-teams',
       sprintStartedAt: null,
       sprintDurationSeconds: 90,
+      sprintQuestionIndex: 0,
       pointsPerCorrect: 100,
       scores,
       usedQuestionIds: [],
@@ -1651,6 +1767,7 @@ function initSprinter(teams: Team[], deps: ReducerDeps): SprinterLive {
     phase: 'answering',
     sprintStartedAt: Date.now(),
     sprintDurationSeconds: 90,
+    sprintQuestionIndex: 0,
     pointsPerCorrect: 100,
     scores,
     usedQuestionIds: [],
@@ -1690,27 +1807,39 @@ function initAroundCorner(teams: Team[], deps: ReducerDeps): AroundCornerLive {
   }
 }
 
+export interface InitLiveOptions {
+  /** Team-Reihenfolge für Züge/Wahlrecht (Rückstand zuerst). Default: `teams`. */
+  order?: readonly Team[]
+  /** Stechen: Weltkarte nur mit Ortsnamen (am feinsten gewertet). */
+  tiebreak?: boolean
+}
+
 function initLiveFor(
   modeId: GameModeId,
   teams: Team[],
   players: readonly Player[],
   deps: ReducerDeps,
+  opts: InitLiveOptions = {},
 ): LiveGame | null {
+  const ordered = opts.order && opts.order.length === teams.length ? [...opts.order] : teams
   switch (modeId) {
     case 'category-duel':
-      return initCategoryDuel(teams, players)
+      return initCategoryDuel(teams, players, Math.max(0, teams.findIndex((t) => t.id === ordered[0]?.id)))
     case 'flash':
       return initFlash(teams, players, deps)
     case 'player-spotlight':
-      return initSpotlight(teams, players, deps)
+      // Alte ID: Heimspiel ist jetzt eine Option der Fachrunde.
+      return initExperts(ordered, players, { homeGame: true })
     case 'around-corner':
       return initAroundCorner(teams, deps)
     case 'sprinter':
-      return initSprinter(teams, deps)
+      return initSprinter(ordered, deps)
     case 'points-ladder':
       return initPointsLadder(teams, deps)
     case 'blindguess':
       return initPicture(teams, deps)
+    case 'world-map':
+      return initGeo(teams, deps, 'place', opts.tiebreak ? ['place', 'place', 'place'] : WORLD_MAP_VARIANTS)
     case 'geoguess':
       return initGeo(teams, deps)
     case 'geo-hints':
@@ -1720,20 +1849,20 @@ function initLiveFor(
     case 'geo-history':
       return initGeo(teams, deps, 'history')
     case 'hum-duel':
-      return initHum(teams, players, deps)
+      return initHum(ordered, players, deps)
     case 'song-year':
       return initYear(teams, deps)
     case 'category-board':
-      return initCategoryBoard(teams, players)
+      return initCategoryBoard(teams, players, ordered[0]?.id)
     case 'duel-1v1':
-      return initDuel(teams)
+      return initDuel(ordered)
     case 'elimination':
-      return initElimination(teams, players, deps)
+      return initElimination(ordered, players, deps)
     case 'experts':
-      return initExperts(teams, players)
+      return initExperts(ordered, players)
     default:
-      // Alle anderen Modi sind in v0.1 als `planned` markiert und lassen sich im Setup
-      // gar nicht auswählen. Falls doch: null → Reducer springt in FINISH_MODE.
+      // Geplante Modi lassen sich im Setup nicht auswählen. Falls doch:
+      // null → Reducer springt in FINISH_MODE.
       return null
   }
 }
@@ -1755,9 +1884,11 @@ export function createReducer(deps: ReducerDeps) {
     const usedQuestionIds = [...live.usedQuestionIds, live.activeQuestion.id]
     const excluded = new Set(usedQuestionIds)
     for (const id of deps.getAskedQuestionIds()) excluded.add(id)
-    const nextQuestion = pickAnyMultipleChoice(excluded)
+    const sprintQuestionIndex = (live.sprintQuestionIndex ?? 0) + 1
+    const nextQuestion = pickByTargetDifficulty(excluded, sprintDifficulty(sprintQuestionIndex))
     const base: SprinterLive = {
       ...live,
+      sprintQuestionIndex,
       phase: 'answering',
       scores,
       usedQuestionIds,
@@ -1816,22 +1947,19 @@ export function createReducer(deps: ReducerDeps) {
     case 'TOGGLE_MODE': {
       const mode = MODES_BY_ID[action.modeId]
       // Nur ready-Modi sind auswählbar. Planned-Modi lehnt der Reducer ab, damit die UI
-      // sie zwar zeigen, aber nicht selektieren kann.
+      // sie zwar zeigen, aber nicht selektieren kann. Alte IDs zählen als Nachfolger.
       if (!mode || mode.status !== 'ready') return state
-      const has = state.draft.selectedModes.includes(action.modeId)
-      const selectedModes = has
-        ? state.draft.selectedModes.filter((m) => m !== action.modeId)
-        : [...state.draft.selectedModes, action.modeId]
+      const modeId = canonicalModeId(action.modeId)
+      const current = normalizeModeIds(state.draft.selectedModes)
+      const has = current.includes(modeId)
+      const selectedModes = has ? current.filter((m) => m !== modeId) : [...current, modeId]
       return { ...state, draft: { ...state.draft, selectedModes } }
     }
 
     case 'SET_MODE_SELECTION': {
       // Ersetzt die komplette Auswahl. Wird vom Free-Flow genutzt, um Single-Select
       // umzusetzen (SetupPage schickt genau eine Mode-ID).
-      const validated = action.modeIds.filter((id) => {
-        const mode = MODES_BY_ID[id]
-        return mode?.status === 'ready'
-      })
+      const validated = normalizeModeIds(action.modeIds.filter((id) => MODES_BY_ID[id]?.status === 'ready'))
       return { ...state, draft: { ...state.draft, selectedModes: validated } }
     }
 
@@ -1854,7 +1982,7 @@ export function createReducer(deps: ReducerDeps) {
         roomCode: generateRoomCode(4),
         teams,
         bestOf: Math.max(1, state.draft.selectedModes.length),
-        gameModes: [...state.draft.selectedModes],
+        gameModes: normalizeModeIds(state.draft.selectedModes),
         players,
         interests: aggregatePlayerInterests(players),
       }
@@ -2016,7 +2144,7 @@ export function createReducer(deps: ReducerDeps) {
         roomCode: generateRoomCode(4),
         teams,
         bestOf: Math.max(1, state.draft.selectedModes.length),
-        gameModes: [...state.draft.selectedModes],
+        gameModes: normalizeModeIds(state.draft.selectedModes),
         players: [],
         interests: [],
       }
@@ -2189,36 +2317,52 @@ export function createReducer(deps: ReducerDeps) {
       if (state.live.usedTopics.includes(action.topic)) return state
       // Session AC: Topic muss zu den 12 vorgewählten `battleTopics` gehören.
       if (!state.live.battleTopics.includes(action.topic)) return state
+      // Welle 2: erst wählen (jede:r im Team darf umwählen), dann bestätigen.
+      return { ...state, live: { ...state.live, pendingTopic: action.topic } }
+    }
+
+    case 'CD_CONFIRM_TOPIC': {
+      if (!state.round || !state.live || state.live.kind !== 'category-duel') return state
+      const live = state.live
+      if (live.phase !== 'pick-topic' || !live.pendingTopic) return state
+      const topic = live.pendingTopic
+      if (live.usedTopics.includes(topic) || !live.battleTopics.includes(topic)) return state
 
       // Kombinierter Ausschluss: bereits in dieser Runde gespielt + Historie aus
-      // vorherigen Runden (localStorage). `pickQuestion` fällt automatisch auf den
-      // vollen Pool zurück, wenn nach dem Filter nichts mehr übrig ist.
-      const excluded = new Set(state.live.usedQuestionIds)
+      // vorherigen Runden. `pickQuestion` fällt automatisch auf den vollen Pool zurück.
+      const excluded = new Set(live.usedQuestionIds)
       for (const id of deps.getAskedQuestionIds()) excluded.add(id)
-      // Session H: Level aus der Player-Aggregation (Max-Level pro Topic) fließt in
-      // die Difficulty-Wahl der Frage ein.
+      // Welle 2: Schwierigkeit nach dem Level des *wählenden* Teams (nicht dem
+      // Gruppen-Maximum). Wer das eigene Lieblingsthema nimmt, bekommt eine
+      // schwerere Frage — die aber auch mehr Punkte bringt.
+      const teamId = state.round.teams[live.currentTeamIndex]?.id
+      const teamPlayers = state.round.players.filter((p) => p.teamId === teamId)
+      const teamProfile = computeInterestProfile(teamPlayers)
+      const preferredLevel = teamProfile.levelPerTopic.get(topic)
       const cdProfile = computeInterestProfile(state.round.players)
-      const preferredLevel = cdProfile.levelPerTopic.get(action.topic)
-      // Session AB: Aggregierte Sub-Interessen aller Spieler für dieses Topic
-      // fließen als Tag-Bonus in die Fragenwahl ein.
-      const cdTopicTags = cdProfile.tagsPerTopic?.get(action.topic)
+      const cdTopicTags = cdProfile.tagsPerTopic?.get(topic)
       const cdPreferredTags = cdTopicTags ? Array.from(cdTopicTags) : undefined
-      const question = pickQuestion(action.topic, excluded, preferredLevel, cdPreferredTags)
+      const question = pickQuestion(topic, excluded, preferredLevel, cdPreferredTags)
       if (!question) return state
 
       // Seed = Round-ID + Question-ID: reproduzierbar, aber neu pro Runde.
-      const shuffleSeed = `${state.round.id}:${question.id}`
-      const shuffle = shuffleWithMapping(question.options, shuffleSeed)
+      const shuffle = shuffleWithMapping(question.options, `${state.round.id}:${question.id}`)
       return {
         ...state,
         live: {
-          ...state.live,
+          ...live,
           phase: 'answering',
-          activeTopic: action.topic,
+          activeTopic: topic,
+          pendingTopic: null,
+          pickStartedAt: null,
+          activePoints: categoryDuelPoints(question.difficulty),
           activeQuestion: question,
           shuffledOptions: shuffle.shuffled,
           correctRenderedIndex: shuffle.renderedIndexOf(question.correctIndex),
           selectedRenderedIndex: null,
+          stealTeamId: null,
+          stealRenderedIndex: null,
+          stealOutcome: null,
         },
       }
     }
@@ -2228,27 +2372,62 @@ export function createReducer(deps: ReducerDeps) {
       if (state.live.phase !== 'answering') return state
       const teamId = state.round?.teams[state.live.currentTeamIndex].id
       if (!teamId) return state
+      const points = state.live.activePoints ?? state.live.pointsPerQuestion
 
       const wasCorrect = action.renderedIndex === state.live.correctRenderedIndex
       const scores = wasCorrect
-        ? { ...state.live.scores, [teamId]: state.live.scores[teamId] + state.live.pointsPerQuestion }
+        ? { ...state.live.scores, [teamId]: (state.live.scores[teamId] ?? 0) + points }
         : state.live.scores
-
+      // Falsch → die anderen Teams dürfen stehlen.
+      const othersExist = Object.keys(state.live.scores).some((id) => id !== teamId)
       return {
         ...state,
         live: {
           ...state.live,
-          phase: 'revealed',
+          phase: wasCorrect || !othersExist ? 'revealed' : 'steal',
           selectedRenderedIndex: action.renderedIndex,
           scores,
         },
       }
     }
 
+    case 'CD_STEAL_ANSWER': {
+      if (!state.round || !state.live || state.live.kind !== 'category-duel') return state
+      const live = state.live
+      if (live.phase !== 'steal') return state
+      const turnTeamId = state.round.teams[live.currentTeamIndex]?.id
+      if (action.teamId === turnTeamId || !(action.teamId in live.scores)) return state
+      if (action.renderedIndex === live.selectedRenderedIndex) return state
+      const wasCorrect = action.renderedIndex === live.correctRenderedIndex
+      const stealPoints = Math.floor((live.activePoints ?? live.pointsPerQuestion) / 2)
+      const scores = wasCorrect
+        ? { ...live.scores, [action.teamId]: (live.scores[action.teamId] ?? 0) + stealPoints }
+        : live.scores
+      return {
+        ...state,
+        live: {
+          ...live,
+          phase: 'revealed',
+          stealTeamId: action.teamId,
+          stealRenderedIndex: action.renderedIndex,
+          stealOutcome: wasCorrect ? 'correct' : 'wrong',
+          scores,
+        },
+      }
+    }
+
+    case 'CD_STEAL_PASS': {
+      if (!state.live || state.live.kind !== 'category-duel') return state
+      if (state.live.phase !== 'steal') return state
+      return { ...state, live: { ...state.live, phase: 'revealed', stealOutcome: null } }
+    }
+
     case 'FLASH_SET_ANSWER': {
       if (!state.live || state.live.kind !== 'flash') return state
       if (state.live.phase !== 'answering') return state
       if (!(action.teamId in state.live.teamAnswers)) return state
+      // Tempo-Bonus misst den letzten Tipp: Umentscheiden kostet Bonus.
+      const after = state.live.startedAt ? Math.max(0, Date.now() - state.live.startedAt) : null
       return {
         ...state,
         live: {
@@ -2257,6 +2436,7 @@ export function createReducer(deps: ReducerDeps) {
             ...state.live.teamAnswers,
             [action.teamId]: action.answer,
           },
+          answeredAfterMs: { ...(state.live.answeredAfterMs ?? {}), [action.teamId]: after },
         },
       }
     }
@@ -2270,14 +2450,17 @@ export function createReducer(deps: ReducerDeps) {
 
       const correct = state.live.activeQuestion.correctAnswer
       const nextScores = { ...state.live.scores }
+      const lastPoints: Record<string, number> = {}
       for (const [teamId, answer] of Object.entries(state.live.teamAnswers)) {
         if (answer === correct) {
-          nextScores[teamId] = (nextScores[teamId] ?? 0) + state.live.pointsPerCorrect
+          const pts = state.live.pointsPerCorrect + flashSpeedBonus(state.live.answeredAfterMs?.[teamId])
+          nextScores[teamId] = (nextScores[teamId] ?? 0) + pts
+          lastPoints[teamId] = pts
         }
       }
       return {
         ...state,
-        live: { ...state.live, phase: 'revealed', scores: nextScores },
+        live: { ...state.live, phase: 'revealed', scores: nextScores, lastPoints },
       }
     }
 
@@ -2298,8 +2481,11 @@ export function createReducer(deps: ReducerDeps) {
         activeQuestion: null,
         phase: 'answering',
         teamAnswers: Object.fromEntries(
-          state.round.teams.map((t) => [t.id, null]),
+          Object.keys(state.live.teamAnswers).map((id) => [id, null]),
         ),
+        answeredAfterMs: Object.fromEntries(Object.keys(state.live.teamAnswers).map((id) => [id, null])),
+        lastPoints: {},
+        startedAt: Date.now(),
       }
 
       if (isModeDone) {
@@ -2545,15 +2731,34 @@ export function createReducer(deps: ReducerDeps) {
       }
     }
 
+    case 'EXPERTS_SET_HOME_GAME': {
+      if (!state.round || !state.live || state.live.kind !== 'experts') return state
+      const live = state.live
+      if (live.phase !== 'setup-experts') return state
+      return {
+        ...state,
+        live: {
+          ...live,
+          homeGame: action.enabled,
+          expertise: action.enabled ? homeGameExpertise(live.expertise, state.round.players) : live.expertise,
+        },
+      }
+    }
+
     case 'EXPERTS_START_ROUND': {
       if (!state.round || !state.live || state.live.kind !== 'experts') return state
       const live = state.live
       if (live.phase !== 'setup-experts') return state
+      const players = state.round.players
 
       const activeOrder = live.playerOrder.filter((id) => live.expertise[id] !== null)
+      // Nur Teams mit mindestens einem Fach-Spieler bekommen Züge.
+      const teamOrder = live.teamOrder?.filter((teamId) =>
+        activeOrder.some((id) => players.find((p) => p.id === id)?.teamId === teamId),
+      )
       const loaded =
         activeOrder.length > 0
-          ? loadExpertsTurn({ ...live, playerOrder: activeOrder }, 0, live.usedQuestionIds, deps)
+          ? loadExpertsTurn({ ...live, playerOrder: activeOrder, teamOrder }, 0, live.usedQuestionIds, deps, players)
           : null
       if (!loaded) {
         // Kein Spieler mit Fach oder kein Content → Modus überspringen.
@@ -2622,8 +2827,14 @@ export function createReducer(deps: ReducerDeps) {
       if (live.phase !== 'steal-answer' || !live.activePlayerId) return state
       const player = state.round.players.find((p) => p.id === live.activePlayerId)
       if (!player || player.teamId === null) return state
-      // Steal-Rotation: bei 2 Teams das eine Gegenteam, bei 3+ das nächste in der Reihenfolge.
-      const opponentId = getNextTeamId(state.round.teams, player.teamId)
+      // Steal: offen für alle anderen Teams (wer zuerst antwortet). Ohne teamId
+      // (ältere Clients) geht er an das nächste Team in der Reihenfolge.
+      const opponentId =
+        action.teamId !== undefined
+          ? action.teamId !== player.teamId && action.teamId in live.scores
+            ? action.teamId
+            : null
+          : getNextTeamId(state.round.teams, player.teamId)
       const opponent = opponentId ? state.round.teams.find((t) => t.id === opponentId) : null
       if (!opponent) return state
       const wasCorrect = action.renderedIndex === live.correctRenderedIndex
@@ -2639,6 +2850,7 @@ export function createReducer(deps: ReducerDeps) {
         live: {
           ...live,
           phase: 'revealed',
+          stealTeamId: opponent.id,
           stealOutcome: wasCorrect ? 'correct' : 'wrong',
           scores,
         },
@@ -2654,7 +2866,7 @@ export function createReducer(deps: ReducerDeps) {
       const usedQuestionIds = live.activeQuestion
         ? [...live.usedQuestionIds, live.activeQuestion.id]
         : live.usedQuestionIds
-      const loaded = loadExpertsTurn(live, live.currentIndex + 1, usedQuestionIds, deps)
+      const loaded = loadExpertsTurn(live, live.currentIndex + 1, usedQuestionIds, deps, state.round.players)
       if (!loaded) {
         return reducer(
           {
@@ -2709,43 +2921,46 @@ export function createReducer(deps: ReducerDeps) {
       if (live.phase !== 'revealed') return state
       if (!live.activePlayerId || !live.activeQuestion) return state
 
+      const players = state.round.players
       const usedQuestionIds = [...live.usedQuestionIds, live.activeQuestion.id]
-      const activePlayerId = live.activePlayerId
-      const activePlayer = state.round.players.find((p) => p.id === activePlayerId)
-      if (!activePlayer) return state
+      const activeTeamId = teamOfPlayer(players, live.activePlayerId)
+      if (!activeTeamId) return state
 
-      // Bei falscher Antwort: Spieler eliminieren.
-      const eliminatedIds =
-        live.lastOutcome === 'wrong'
-          ? [...live.eliminatedIds, activePlayerId]
-          : live.eliminatedIds
+      // States vor Welle 2 haben keine Team-Leben: aus den noch stehenden Spielern ableiten.
+      const teamOrder =
+        live.teamOrder ?? state.round.teams.map((t) => t.id).filter((id) => live.playerOrder.some((pid) => teamOfPlayer(players, pid) === id))
+      const teamLives: Record<string, number> = live.teamLives
+        ? { ...live.teamLives }
+        : Object.fromEntries(
+            teamOrder.map((id) => [
+              id,
+              live.playerOrder.filter((pid) => teamOfPlayer(players, pid) === id && !live.eliminatedIds.includes(pid)).length,
+            ]),
+          )
+      const teamTurns: Record<string, number> = { ...(live.teamTurns ?? {}) }
+      teamTurns[activeTeamId] = (teamTurns[activeTeamId] ?? 0) + 1
+      if (live.lastOutcome === 'wrong') teamLives[activeTeamId] = Math.max(0, (teamLives[activeTeamId] ?? 1) - 1)
 
-      // Verbleibende Spieler ermitteln.
-      const remainingIds = live.playerOrder.filter((id) => !eliminatedIds.includes(id))
-      const remainingTeams = new Set(
-        remainingIds
-          .map((id) => state.round!.players.find((p) => p.id === id)?.teamId)
-          .filter((v): v is string => !!v),
-      )
+      const alive = teamOrder.filter((id) => (teamLives[id] ?? 0) > 0)
+      const eliminatedIds = live.playerOrder.filter((pid) => {
+        const t = teamOfPlayer(players, pid)
+        return !t || (teamLives[t] ?? 0) <= 0
+      })
+      const capReached = alive.every((id) => (teamTurns[id] ?? 0) >= ELIM_MAX_TURNS_PER_TEAM)
+      const base: EliminationLive = { ...live, usedQuestionIds, eliminatedIds, teamLives, teamOrder, teamTurns }
 
-      // End-Kriterium: nur noch ein Team übrig (oder gar keiner).
-      if (remainingTeams.size <= 1) {
-        const winnerTeamId = remainingTeams.size === 1 ? [...remainingTeams][0] : null
-        const scoresWithBonus = winnerTeamId
-          ? {
-              ...live.scores,
-              [winnerTeamId]: (live.scores[winnerTeamId] ?? 0) + live.survivorBonus,
-            }
-          : live.scores
+      const finish = (): GameState => {
+        const winnerTeamId = alive.length === 1 ? alive[0] : null
+        const scores = { ...live.scores }
+        for (const id of teamOrder) scores[id] = (scores[id] ?? 0) + (teamLives[id] ?? 0) * ELIM_LIFE_POINTS
+        if (winnerTeamId) scores[winnerTeamId] = (scores[winnerTeamId] ?? 0) + live.survivorBonus
         return {
           ...state,
           live: {
-            ...live,
-            usedQuestionIds,
-            eliminatedIds,
+            ...base,
             phase: 'finished',
             winnerTeamId,
-            scores: scoresWithBonus,
+            scores,
             activeQuestion: null,
             shuffledOptions: [],
             correctRenderedIndex: 0,
@@ -2753,51 +2968,30 @@ export function createReducer(deps: ReducerDeps) {
           },
         }
       }
+      if (alive.length <= 1 || capReached) return finish()
 
-      // Nächster nicht-eliminierter Spieler in rotierender Reihenfolge.
-      let nextIndex = (live.currentPlayerIndex + 1) % live.playerOrder.length
-      let nextPlayerId = live.playerOrder[nextIndex]
-      // Skip eliminated (garantiert findet — remainingIds ist non-empty).
-      let safety = 0
-      while (eliminatedIds.includes(nextPlayerId) && safety < live.playerOrder.length) {
-        nextIndex = (nextIndex + 1) % live.playerOrder.length
-        nextPlayerId = live.playerOrder[nextIndex]
-        safety++
+      // Nächstes Team mit Leben in der Team-Reihenfolge, dort der nächste Spieler.
+      const from = teamOrder.indexOf(activeTeamId)
+      let nextTeamId = alive[0]
+      for (let k = 1; k <= teamOrder.length; k++) {
+        const cand = teamOrder[(from + k) % teamOrder.length]
+        if ((teamLives[cand] ?? 0) > 0) {
+          nextTeamId = cand
+          break
+        }
       }
+      const nextPlayerId = elimPlayerFor(live.playerOrder, players, nextTeamId, teamTurns[nextTeamId] ?? 0)
+      if (!nextPlayerId) return finish()
 
-      // Nächste Frage ziehen.
       const excluded = new Set(usedQuestionIds)
       for (const id of deps.getAskedQuestionIds()) excluded.add(id)
       const nextQuestion = pickByTargetDifficulty(
         excluded,
-        eliminationDifficulty(usedQuestionIds.length, live.playerOrder.length),
+        eliminationDifficulty(usedQuestionIds.length, teamOrder.length),
       )
-      if (!nextQuestion) {
-        // Kein MC mehr → Modus mit aktuellem Stand beenden.
-        const winnerTeamId = remainingTeams.size === 1 ? [...remainingTeams][0] : null
-        const scoresWithBonus = winnerTeamId
-          ? {
-              ...live.scores,
-              [winnerTeamId]: (live.scores[winnerTeamId] ?? 0) + live.survivorBonus,
-            }
-          : live.scores
-        return {
-          ...state,
-          live: {
-            ...live,
-            usedQuestionIds,
-            eliminatedIds,
-            phase: 'finished',
-            winnerTeamId,
-            scores: scoresWithBonus,
-            activeQuestion: null,
-            shuffledOptions: [],
-            correctRenderedIndex: 0,
-            lastOutcome: null,
-          },
-        }
-      }
+      if (!nextQuestion) return finish()
 
+      const nextIndex = live.playerOrder.indexOf(nextPlayerId)
       const shuffle = shuffleWithMapping(
         nextQuestion.options,
         `elim:${nextIndex}:${nextPlayerId}:${nextQuestion.id}`,
@@ -2805,9 +2999,7 @@ export function createReducer(deps: ReducerDeps) {
       return {
         ...state,
         live: {
-          ...live,
-          usedQuestionIds,
-          eliminatedIds,
+          ...base,
           currentPlayerIndex: nextIndex,
           activePlayerId: nextPlayerId,
           activeQuestion: nextQuestion,
@@ -2841,7 +3033,7 @@ export function createReducer(deps: ReducerDeps) {
       // Beide Vertreter stehen — Frage laden und in awaiting-buzz übergehen.
       const excluded = new Set(live.usedQuestionIds)
       for (const id of deps.getAskedQuestionIds()) excluded.add(id)
-      const question = pickAnyMultipleChoice(excluded)
+      const question = pickByTargetDifficulty(excluded, DUEL_CURVE[live.currentIndex] ?? 3)
       if (!question) {
         // Keine MC-Frage verfügbar — Duell überspringen (direkt in FINISH_MODE).
         return reducer(
@@ -2913,9 +3105,10 @@ export function createReducer(deps: ReducerDeps) {
         const opponent = opponentId ? state.round.teams.find((t) => t.id === opponentId) : null
         if (!opponent) return state
         if (wasCorrect) {
+          // Steal = halbe Punkte, damit Speed-Raten sich nicht lohnt.
           const scores = {
             ...live.scores,
-            [opponent.id]: (live.scores[opponent.id] ?? 0) + value,
+            [opponent.id]: (live.scores[opponent.id] ?? 0) + Math.floor(value / 2),
           }
           return {
             ...state,
@@ -2947,7 +3140,12 @@ export function createReducer(deps: ReducerDeps) {
         usedQuestionIds,
         currentIndex: nextIndex,
         // Nächstes Duell-Paar via Round-Robin-Rotation (bei 2 Teams immer die gleichen zwei).
-        duelingTeamIds: pickDuelingPair(state.round.teams, nextIndex),
+        duelingTeamIds: pickDuelingPair(
+          live.duelTeamOrder
+            ? live.duelTeamOrder.map((id) => state.round!.teams.find((t) => t.id === id)).filter((t): t is Team => !!t)
+            : state.round.teams,
+          nextIndex,
+        ),
         // Vertreter für das nächste Duell wieder frei wählbar.
         duelPlayers: Object.fromEntries(
           state.round.teams.map((t) => [t.id, null]),
@@ -3013,8 +3211,13 @@ export function createReducer(deps: ReducerDeps) {
     case 'BOARD_BUZZER': {
       if (!state.round || !state.live || state.live.kind !== 'category-board') return state
       const live = state.live
-      if (live.phase !== 'awaiting-buzz') return state
       if (!state.round.teams.some((t) => t.id === action.teamId)) return state
+      if (live.phase === 'steal-buzz') {
+        // Steal: jedes andere Team darf buzzern, der Erste antwortet.
+        if (action.teamId === live.buzzingTeamId) return state
+        return { ...state, live: { ...live, phase: 'steal-answer', stealTeamId: action.teamId } }
+      }
+      if (live.phase !== 'awaiting-buzz') return state
       return {
         ...state,
         live: {
@@ -3034,47 +3237,55 @@ export function createReducer(deps: ReducerDeps) {
 
       if (live.phase === 'primary-answer') {
         if (!live.buzzingTeamId) return state
-        if (wasCorrect) {
-          const scores = {
-            ...live.scores,
-            [live.buzzingTeamId]: (live.scores[live.buzzingTeamId] ?? 0) + value,
-          }
-          return {
-            ...state,
-            live: { ...live, phase: 'revealed', primaryOutcome: 'correct', scores },
-          }
+        const delta = wasCorrect ? value : -value // Jeopardy: falsch kostet den Zellwert
+        const scores = {
+          ...live.scores,
+          [live.buzzingTeamId]: (live.scores[live.buzzingTeamId] ?? 0) + delta,
         }
-        // Fehler → Steal-Phase für das Gegenteam.
+        if (wasCorrect) {
+          return { ...state, live: { ...live, phase: 'revealed', primaryOutcome: 'correct', scores } }
+        }
+        const othersExist = state.round.teams.some((t) => t.id !== live.buzzingTeamId)
         return {
           ...state,
-          live: { ...live, phase: 'steal-answer', primaryOutcome: 'wrong' },
+          live: {
+            ...live,
+            phase: othersExist ? 'steal-buzz' : 'revealed',
+            primaryOutcome: 'wrong',
+            stealTeamId: null,
+            scores,
+          },
         }
       }
 
       if (live.phase === 'steal-answer') {
-        // Steal-Rotation: bei 2 Teams automatisch das eine Gegenteam, bei 3+ Teams
-        // das nächste in der Team-Reihenfolge (deterministisch, fair).
         if (!live.buzzingTeamId) return state
-        const opponentId = getNextTeamId(state.round.teams, live.buzzingTeamId)
-        const opponent = opponentId ? state.round.teams.find((t) => t.id === opponentId) : null
-        if (!opponent) return state
-        if (wasCorrect) {
-          const scores = {
-            ...live.scores,
-            [opponent.id]: (live.scores[opponent.id] ?? 0) + value,
-          }
-          return {
-            ...state,
-            live: { ...live, phase: 'revealed', stealOutcome: 'correct', scores },
-          }
+        // Ältere States ohne Steal-Buzz: Steal geht an das nächste Team.
+        const stealerId = live.stealTeamId ?? getNextTeamId(state.round.teams, live.buzzingTeamId)
+        if (!stealerId) return state
+        const scores = {
+          ...live.scores,
+          [stealerId]: (live.scores[stealerId] ?? 0) + (wasCorrect ? value : -value),
         }
         return {
           ...state,
-          live: { ...live, phase: 'revealed', stealOutcome: 'wrong' },
+          live: {
+            ...live,
+            phase: 'revealed',
+            stealTeamId: stealerId,
+            stealOutcome: wasCorrect ? 'correct' : 'wrong',
+            scores,
+          },
         }
       }
 
       return state
+    }
+
+    case 'BOARD_STEAL_PASS': {
+      if (!state.live || state.live.kind !== 'category-board') return state
+      if (state.live.phase !== 'steal-buzz') return state
+      return { ...state, live: { ...state.live, phase: 'revealed', stealOutcome: null } }
     }
 
     case 'BOARD_NEXT': {
@@ -3105,6 +3316,7 @@ export function createReducer(deps: ReducerDeps) {
         shuffledOptions: [],
         correctRenderedIndex: 0,
         buzzingTeamId: null,
+        stealTeamId: null,
         primaryOutcome: null,
         stealOutcome: null,
         cellPickerTeamId: nextPickerId,
@@ -3121,6 +3333,8 @@ export function createReducer(deps: ReducerDeps) {
       if (!state.live || state.live.kind !== 'points-ladder') return state
       if (state.live.phase !== 'answering') return state
       if (!(action.teamId in state.live.teamAnswers)) return state
+      // Gesicherte oder verzockte Teams spielen nicht mehr mit.
+      if (state.live.status && state.live.status[action.teamId] !== 'playing') return state
       return {
         ...state,
         live: {
@@ -3318,21 +3532,42 @@ export function createReducer(deps: ReducerDeps) {
 
     case 'LADDER_REVEAL': {
       if (!state.live || state.live.kind !== 'points-ladder') return state
-      if (state.live.phase !== 'answering' || !state.live.activeQuestion) return state
-      // Der Host darf jederzeit auflösen — wer noch nicht getippt hat, zählt als
-      // „keine Antwort" (0 Punkte). Sonst blockiert ein abgelenktes Team den Modus.
-
-      const value = state.live.ladder[state.live.currentIndex] ?? 0
-      const nextScores = { ...state.live.scores }
-      for (const [teamId, answer] of Object.entries(state.live.teamAnswers)) {
-        if (answer === state.live.correctRenderedIndex) {
-          nextScores[teamId] = (nextScores[teamId] ?? 0) + value
+      const live = state.live
+      if (live.phase !== 'answering' || !live.activeQuestion) return state
+      // Der Host darf jederzeit auflösen — wer noch nicht getippt hat, zählt als falsch.
+      const value = live.ladder[live.currentIndex] ?? 0
+      const isLast = live.currentIndex + 1 >= live.totalQuestions
+      const { pot: oldPot, status: oldStatus } = ladderState(live)
+      const pot = { ...oldPot }
+      const status = { ...oldStatus }
+      const scores = { ...live.scores }
+      const decisions: Record<string, 'bank' | 'risk' | null> = {}
+      for (const teamId of Object.keys(live.teamAnswers)) {
+        decisions[teamId] = null
+        if (status[teamId] !== 'playing') continue
+        if (live.teamAnswers[teamId] === live.correctRenderedIndex) {
+          pot[teamId] = (pot[teamId] ?? 0) + value
+          if (isLast) {
+            // Letzte Stufe: automatisch sichern.
+            scores[teamId] = (scores[teamId] ?? 0) + pot[teamId]
+            pot[teamId] = 0
+            status[teamId] = 'banked'
+          }
+        } else {
+          pot[teamId] = 0
+          status[teamId] = 'out'
         }
       }
-      return {
-        ...state,
-        live: { ...state.live, phase: 'revealed', scores: nextScores },
-      }
+      return { ...state, live: { ...live, phase: 'revealed', scores, pot, status, decisions } }
+    }
+
+    case 'LADDER_DECIDE': {
+      if (!state.live || state.live.kind !== 'points-ladder') return state
+      const live = state.live
+      if (live.phase !== 'revealed') return state
+      const { status, decisions, pot } = ladderState(live)
+      if (status[action.teamId] !== 'playing' || !(pot[action.teamId] > 0)) return state
+      return { ...state, live: { ...live, decisions: { ...decisions, [action.teamId]: action.choice } } }
     }
 
     case 'LADDER_NEXT': {
@@ -3342,24 +3577,42 @@ export function createReducer(deps: ReducerDeps) {
         return reducer(state, { type: 'FINISH_MODE' })
       }
       if (state.live.phase !== 'revealed') return state
+      const live = state.live
 
-      const usedQuestionIds = state.live.activeQuestion
-        ? [...state.live.usedQuestionIds, state.live.activeQuestion.id]
-        : state.live.usedQuestionIds
-      const nextIndex = state.live.currentIndex + 1
-      const isModeDone = nextIndex >= state.live.totalQuestions
+      // Entscheidungen anwenden: „sichern" (oder keine Entscheidung) → Topf in die Punkte.
+      const { pot: oldPot, status: oldStatus, decisions } = ladderState(live)
+      const pot = { ...oldPot }
+      const status = { ...oldStatus }
+      const scores = { ...live.scores }
+      for (const teamId of Object.keys(status)) {
+        if (status[teamId] !== 'playing') continue
+        if ((pot[teamId] ?? 0) > 0 && decisions[teamId] !== 'risk') {
+          scores[teamId] = (scores[teamId] ?? 0) + pot[teamId]
+          pot[teamId] = 0
+          status[teamId] = 'banked'
+        }
+      }
+
+      const usedQuestionIds = live.activeQuestion
+        ? [...live.usedQuestionIds, live.activeQuestion.id]
+        : live.usedQuestionIds
+      const nextIndex = live.currentIndex + 1
+      const nobodyPlaying = !Object.values(status).some((st) => st === 'playing')
+      const isModeDone = nextIndex >= live.totalQuestions || nobodyPlaying
 
       const advancedBase: PointsLadderLive = {
-        ...state.live,
+        ...live,
         usedQuestionIds,
         currentIndex: nextIndex,
         activeQuestion: null,
         shuffledOptions: [],
         correctRenderedIndex: 0,
-        teamAnswers: Object.fromEntries(
-          state.round.teams.map((t) => [t.id, null]),
-        ),
+        teamAnswers: Object.fromEntries(Object.keys(live.teamAnswers).map((id) => [id, null])),
         phase: 'answering',
+        scores,
+        pot,
+        status,
+        decisions: Object.fromEntries(Object.keys(status).map((id) => [id, null])),
       }
 
       if (isModeDone) {
@@ -3478,7 +3731,7 @@ export function createReducer(deps: ReducerDeps) {
       const nextTeamId = live.teamOrder[nextIndex]
       const excluded = new Set(live.usedQuestionIds)
       for (const id of deps.getAskedQuestionIds()) excluded.add(id)
-      const nextQuestion = pickAnyMultipleChoice(excluded)
+      const nextQuestion = pickByTargetDifficulty(excluded, sprintDifficulty(0))
 
       if (!nextQuestion) {
         // Katalog ist leergefahren — direkt in FINISH_MODE.
@@ -3507,6 +3760,7 @@ export function createReducer(deps: ReducerDeps) {
           activeTeamId: nextTeamId,
           phase: 'answering',
           sprintStartedAt: Date.now(),
+          sprintQuestionIndex: 0,
           activeQuestion: nextQuestion,
           shuffledOptions: shuffle.shuffled,
           correctRenderedIndex: shuffle.renderedIndexOf(nextQuestion.correctIndex),
@@ -3535,11 +3789,16 @@ export function createReducer(deps: ReducerDeps) {
         // Rotation über alle Teams — bei 2 gleich Alternation, bei 3-4 zirkulär.
         currentTeamIndex: teamCount > 0 ? (state.live.currentTeamIndex + 1) % teamCount : 0,
         phase: 'pick-topic',
+        pendingTopic: null,
+        pickStartedAt: Date.now(),
         activeTopic: null,
         activeQuestion: null,
         shuffledOptions: [],
         correctRenderedIndex: 0,
         selectedRenderedIndex: null,
+        stealTeamId: null,
+        stealRenderedIndex: null,
+        stealOutcome: null,
       }
 
       if (!isModeDone) return { ...state, live: nextLive }
@@ -3561,9 +3820,16 @@ export function createReducer(deps: ReducerDeps) {
         const winner = best.length === 1 ? best[0] : undefined
         const matchPoints = { ...state.matchPoints }
         if (winner) matchPoints[winner] = (matchPoints[winner] ?? 0) + 1
-        const results = [
+        const results: GameResult[] = [
           ...state.results,
-          { gameModeId: tb.modeId, scores: sc, winnerTeamId: winner, questionsUsed: state.live.usedQuestionIds, tiebreak: true },
+          {
+            gameModeId: tb.modeId,
+            scores: sc,
+            winnerTeamId: winner,
+            questionsUsed: state.live.usedQuestionIds,
+            tiebreak: true,
+            matchPointsAwarded: winner ? { [winner]: 1 } : {},
+          },
         ]
         const done: GameState = { ...state, phase: 'scoreboard', results, matchPoints, live: null, tiebreak: null }
         if (winner || tb.round >= TIEBREAK_MAX_ROUNDS) return done
@@ -3574,30 +3840,25 @@ export function createReducer(deps: ReducerDeps) {
       const scores = state.live.scores
       const questionsUsed = state.live.usedQuestionIds
 
-      // Modus-Sieger: das Team mit dem strikten Maximum an Modus-Punkten.
-      // Gleichstand (2+ Teams gleichauf) → kein Matchpunkt, alle behalten ihre Gesamt-Matchpunkte.
-      // Funktioniert für 2, 3 oder 4 Teams (siehe konzept-v2.md, Kapitel 4).
-      let winnerTeamId: string | undefined
-      let maxScore = -Infinity
-      let winnerCount = 0
-      for (const team of state.round.teams) {
-        const s = scores[team.id] ?? 0
-        if (s > maxScore) {
-          maxScore = s
-          winnerTeamId = team.id
-          winnerCount = 1
-        } else if (s === maxScore) {
-          winnerCount++
-        }
-      }
-      if (winnerCount !== 1) winnerTeamId = undefined
+      // Modus-Sieger (für Anzeige/Statistik): das Team mit dem strikten Maximum.
+      const teamIds = state.round.teams.map((t) => t.id)
+      const maxScore = Math.max(...teamIds.map((id) => scores[id] ?? 0))
+      const top = teamIds.filter((id) => (scores[id] ?? 0) === maxScore)
+      const winnerTeamId = top.length === 1 ? top[0] : undefined
 
+      // Welle 2: Platzierungspunkte statt „Sieger kriegt alles", Finale ×2.
       const mode = MODES_BY_ID[modeId]
+      const multiplier = matchPointMultiplier(state.currentModeIndex, state.round.gameModes)
+      // Hat kein Team gepunktet (Modus übersprungen/leer), gibt es keine Match-Punkte.
+      const anyScored = teamIds.some((id) => (scores[id] ?? 0) !== 0)
+      const matchPointsAwarded: Record<string, number> = mode?.scoresMatchPoint && anyScored
+        ? Object.fromEntries(
+            Object.entries(placementPoints(scores, teamIds)).map(([id, pts]) => [id, pts * multiplier]),
+          )
+        : {}
       const nextMatchPoints = { ...state.matchPoints }
-      if (winnerTeamId && mode?.scoresMatchPoint) {
-        nextMatchPoints[winnerTeamId] =
-          (nextMatchPoints[winnerTeamId] ?? 0) +
-          matchPointsForMode(state.currentModeIndex, state.round.gameModes.length)
+      for (const [id, pts] of Object.entries(matchPointsAwarded)) {
+        nextMatchPoints[id] = (nextMatchPoints[id] ?? 0) + pts
       }
 
       const result: GameResult = {
@@ -3605,6 +3866,7 @@ export function createReducer(deps: ReducerDeps) {
         scores,
         winnerTeamId,
         questionsUsed,
+        matchPointsAwarded,
       }
       const results = [...state.results, result]
       const nextIndex = state.currentModeIndex + 1
@@ -3625,7 +3887,10 @@ export function createReducer(deps: ReducerDeps) {
       }
 
       const nextModeId = state.round.gameModes[nextIndex]
-      const nextLive = initLiveFor(nextModeId, state.round.teams, state.round.players, deps)
+      // Wer zurückliegt, wählt bzw. startet im nächsten Modus zuerst.
+      const nextLive = initLiveFor(nextModeId, state.round.teams, state.round.players, deps, {
+        order: trailingFirst(state.round.teams, nextMatchPoints),
+      })
       return {
         ...state,
         results,
@@ -3648,7 +3913,7 @@ export function createReducer(deps: ReducerDeps) {
       )
       const seen = new Set<GameModeId>()
       const validated: GameModeId[] = []
-      for (const id of action.modes) {
+      for (const id of normalizeModeIds(action.modes)) {
         if (!readyModeIds.has(id) || seen.has(id)) continue
         seen.add(id)
         validated.push(id)

@@ -45,12 +45,16 @@ import type {
   SpotlightLive,
   SprinterLive,
 } from '@quizapp/shared'
-import type { GameModeId, Player, Topic } from '@quizapp/shared'
+import type { GameModeId, Player, Team, Topic } from '@quizapp/shared'
 import {
   answeringTeamId,
   MODES,
   MODES_BY_ID,
-  matchPointsForMode,
+  awardedMatchPoints,
+  CD_PICK_SECONDS,
+  ELIM_TEAM_LIVES,
+  finaleModeIndex,
+  minutesForModes,
   TOPICS_ALPHABETICAL,
   TOPICS_BY_ID,
   getTeamColorHex,
@@ -358,8 +362,8 @@ export default function RoomLobbyPage() {
     modeIndex: number
     totalModes: number
     token: number
-    lastWinnerId: string | null
-    lastAward: number
+    lastAwards: Record<string, number>
+    isFinale: boolean
     tiebreakTeams: string[] | null
   } | null>(null)
   const prevLiveKindRef = useRef<string | null>(null)
@@ -380,18 +384,17 @@ export default function RoomLobbyPage() {
     const modeId = tiebreak ? tiebreak.modeId : round.gameModes[currentModeIndex]
     const mode = modeId ? MODES_BY_ID[modeId] : null
     if (!mode) return
-    // Sieger des gerade beendeten Modus fürs „+N" im Zwischenstand.
-    const lastResult = room.state?.results.at(-1)
-    const prevModeIndex = currentModeIndex - 1
-    const prevMode = prevModeIndex >= 0 ? MODES_BY_ID[round.gameModes[prevModeIndex]] : null
-    const lastAward = prevMode?.scoresMatchPoint ? matchPointsForMode(prevModeIndex, round.gameModes.length) : 0
+    // Platzierungspunkte des gerade beendeten Modus fürs „+N" im Zwischenstand.
+    const results = room.state?.results ?? []
+    const lastResult = results.at(-1)
+    const lastAwards = lastResult ? awardedMatchPoints(lastResult, results.length - 1, round.gameModes) : {}
     setSplash({
       mode,
       modeIndex: currentModeIndex,
       totalModes: round.gameModes.length,
       token: performance.now(),
-      lastWinnerId: lastAward > 0 ? lastResult?.winnerTeamId ?? null : null,
-      lastAward: lastAward || 1,
+      lastAwards,
+      isFinale: !tiebreak && finaleModeIndex(round.gameModes) === currentModeIndex,
       tiebreakTeams: tiebreak
         ? round.teams.filter((t) => tiebreak.teamIds.includes(t.id)).map((t) => t.name)
         : null,
@@ -432,8 +435,8 @@ export default function RoomLobbyPage() {
           modeIndex={splash.modeIndex}
           totalModes={splash.totalModes}
           token={splash.token}
-          lastWinnerId={splash.lastWinnerId}
-          lastAward={splash.lastAward}
+          lastAwards={splash.lastAwards}
+          isFinale={splash.isFinale}
           tiebreakTeams={splash.tiebreakTeams}
           onDone={() => setSplash(null)}
           standings={room.state?.round?.teams.map((t) => ({
@@ -828,6 +831,35 @@ function PhaseView({
         />
       )
     case 'playing': {
+      // Stechen: nur die Gleichstands-Teams spielen. Die anderen sehen zu
+      // (Views bekommen nur die beteiligten Teams, Zuschauer können nicht tippen).
+      const tb = state.tiebreak ?? null
+      if (tb && state.round) {
+        const me = playerId ? state.round.players.find((p) => p.id === playerId) : null
+        const spectator = !!me && !tb.teamIds.includes(me.teamId ?? '')
+        const tbState: GameState = {
+          ...state,
+          tiebreak: null,
+          round: { ...state.round, teams: state.round.teams.filter((t) => tb.teamIds.includes(t.id)) },
+        }
+        return (
+          <div className="space-y-3">
+            {spectator && (
+              <Card className="p-3 text-center text-sm text-amber-100" role="status" data-testid="tiebreak-spectator">
+                ⚔️ Stechen — euer Team schaut diesmal zu.
+              </Card>
+            )}
+            <PhaseView
+              state={tbState}
+              role={role}
+              stageOnly={stageOnly}
+              playerId={playerId}
+              canDispatch={canDispatch && (!spectator || isHost)}
+              send={send}
+            />
+          </div>
+        )
+      }
       // Pro live.kind ein optimierter View. Fallback: generischer State-Dump.
       const live = state.live
       if (live?.kind === 'flash') {
@@ -941,9 +973,7 @@ function SetupPhaseView({
 }) {
   const readyModes = MODES.filter((m) => m.status === 'ready')
   const selectedCount = state.draft.selectedModes.length
-  const minutes = readyModes
-    .filter((m) => state.draft.selectedModes.includes(m.id))
-    .reduce((sum, m) => sum + m.estimatedMinutes, 0)
+  const minutes = minutesForModes(state.draft.selectedModes, state.draft.teams.length)
   // Setup ist Show-Runner-Territorium — Player warten, bis der Host die Lobby öffnet.
   if (!isHost) {
     return (
@@ -1349,6 +1379,20 @@ function CategoryDuelRoomView({
           canPlay={canPlayThisTurn}
           isMyTurn={isMyTurn}
           isMaster={isMaster}
+          isHost={isHost}
+          canDispatch={canDispatch}
+          currentTeamName={currentTeam?.name ?? ''}
+          send={send}
+        />
+      )}
+      {live.phase === 'steal' && (
+        <CDStealView
+          live={live}
+          myTeamId={myPlayer?.teamId ?? null}
+          turnTeamId={currentTeam?.id ?? null}
+          isMaster={isMaster}
+          isHost={isHost}
+          canDispatch={canDispatch}
           currentTeamName={currentTeam?.name ?? ''}
           send={send}
         />
@@ -1365,6 +1409,7 @@ function CategoryDuelRoomView({
       )}
       {live.phase === 'revealed' && (
         <CDRevealedView
+          teams={teams}
           live={live}
           isMaster={isMaster}
           isHost={isHost}
@@ -1381,6 +1426,8 @@ function CDPickTopicView({
   canPlay,
   isMyTurn,
   isMaster,
+  isHost,
+  canDispatch,
   currentTeamName,
   send,
 }: {
@@ -1388,10 +1435,21 @@ function CDPickTopicView({
   canPlay: boolean
   isMyTurn: boolean
   isMaster: boolean
+  isHost: boolean
+  canDispatch: boolean
   currentTeamName: string
   send: (a: GameAction) => void
 }) {
   const used = new Set<Topic>(live.usedTopics)
+  const pending = live.pendingTopic ?? null
+  const pendingDef = pending ? TOPICS_BY_ID[pending] : null
+  const pickSeconds = live.pickSeconds ?? CD_PICK_SECONDS
+  // Timer: läuft die Zeit ab, bestätigt das Team am Zug bzw. der Host die aktuelle Wahl.
+  const remaining = useSprintCountdown(live.pickStartedAt ?? null, pickSeconds, () => {
+    if (canDispatch && (isMyTurn || isHost) && live.pendingTopic) send({ type: 'CD_CONFIRM_TOPIC' })
+  })
+  const secondsLeft = Math.max(0, Math.ceil(remaining))
+  const canConfirm = canDispatch && !!pending && (isMyTurn || isHost)
   return (
     <div className="space-y-3">
       <Card className={cn(isMaster ? 'p-6' : 'p-4')}>
@@ -1402,14 +1460,31 @@ function CDPickTopicView({
           )}
         >
           {isMyTurn ? (
-            <>Wähle eine Kategorie für dein Team.</>
+            <>Wählt eine Kategorie — jede:r im Team darf umwählen, dann bestätigen.</>
           ) : isMaster ? (
             <>
-              <strong className="text-white">{currentTeamName}</strong> ist am Zug
+              <strong className="text-white">{currentTeamName}</strong> wählt eine Kategorie
             </>
           ) : (
             <>{currentTeamName} wählt eine Kategorie …</>
           )}
+        </div>
+        <div className="mt-2 flex items-center justify-center gap-3 text-xs text-ink-muted" aria-live="polite">
+          <span className={cn('font-mono font-bold', secondsLeft <= 5 ? 'text-wrong' : 'text-white/80', isMaster && 'text-lg')}>
+            ⏱ {secondsLeft} s
+          </span>
+          <span>
+            {pendingDef ? (
+              <>
+                Gewählt: <strong className="text-white">{pendingDef.emoji} {pendingDef.label}</strong>
+              </>
+            ) : (
+              'Noch nichts gewählt'
+            )}
+          </span>
+        </div>
+        <div className="mt-1 text-center text-[11px] text-ink-muted">
+          300–500 Punkte je nach Schwierigkeit · euer Lieblingsthema ist schwerer, bringt aber mehr
         </div>
       </Card>
       <div
@@ -1424,11 +1499,13 @@ function CDPickTopicView({
           const topic = TOPICS_BY_ID[topicId]
           if (!topic) return null
           const isUsed = used.has(topic.id)
+          const isPending = pending === topic.id
           const disabled = isUsed || !canPlay
           return (
             <button
               key={topic.id}
               type="button"
+              aria-pressed={isPending}
               onClick={() => send({ type: 'CD_PICK_TOPIC', topic: topic.id })}
               disabled={disabled}
               className={cn(
@@ -1436,9 +1513,11 @@ function CDPickTopicView({
                 isMaster ? 'gap-2 px-3 py-6' : 'gap-1 px-2 py-3',
                 isUsed
                   ? 'border-white/10 bg-navy-900/80 opacity-40'
-                  : canPlay
-                    ? 'border-brand-purple/70 bg-navy-800/90 text-white shadow-[0_0_18px_-8px_#7C5CFF] hover:border-brand-purple-soft hover:bg-navy-700/95'
-                    : 'border-white/20 bg-navy-800/85 text-white/75',
+                  : isPending
+                    ? 'border-amber-300 bg-amber-300/15 text-white shadow-[0_0_22px_-6px_#FCD34D]'
+                    : canPlay
+                      ? 'border-brand-purple/70 bg-navy-800/90 text-white shadow-[0_0_18px_-8px_#7C5CFF] hover:border-brand-purple-soft hover:bg-navy-700/95'
+                      : 'border-white/20 bg-navy-800/85 text-white/75',
               )}
             >
               <span
@@ -1469,7 +1548,72 @@ function CDPickTopicView({
           )
         })}
       </div>
+      {(isMyTurn || isHost) && (
+        <Button
+          size="lg"
+          variant="primary"
+          onClick={() => send({ type: 'CD_CONFIRM_TOPIC' })}
+          disabled={!canConfirm}
+          className={cn('w-full', isMaster && 'h-16 text-lg')}
+        >
+          {pendingDef ? `${pendingDef.label} bestätigen` : 'Erst eine Kategorie wählen'}
+        </Button>
+      )}
     </div>
+  )
+}
+
+/** Themen-Battle: falsch beantwortet — die anderen Teams dürfen stehlen. */
+function CDStealView({
+  live,
+  myTeamId,
+  turnTeamId,
+  isMaster,
+  isHost,
+  canDispatch,
+  currentTeamName,
+  send,
+}: {
+  live: CategoryDuelLive
+  myTeamId: string | null
+  turnTeamId: string | null
+  isMaster: boolean
+  isHost: boolean
+  canDispatch: boolean
+  currentTeamName: string
+  send: (a: GameAction) => void
+}) {
+  const question = live.activeQuestion
+  const topicDef = live.activeTopic ? TOPICS_BY_ID[live.activeTopic] : null
+  if (!question) return <LoadingCard label="Lade Frage …" />
+  const canSteal = canDispatch && !!myTeamId && myTeamId !== turnTeamId
+  const half = Math.floor((live.activePoints ?? live.pointsPerQuestion) / 2)
+  return (
+    <>
+      <QuestionCard
+        text={question.question}
+        isMaster={isMaster}
+        revealedTone={null}
+        eyebrow={topicDef ? `${topicDef.emoji} ${topicDef.label}` : null}
+      />
+      <Card className="border-amber-300/50 bg-amber-300/10 p-3 text-center text-sm text-amber-100" role="status">
+        {currentTeamName} lag falsch. <strong>Steal!</strong>{' '}
+        {canSteal ? `Wer zuerst richtig antwortet, holt ${half} Punkte.` : `Die anderen Teams dürfen stehlen (${half} Punkte).`}
+      </Card>
+      <ShowAnswers
+        options={live.shuffledOptions}
+        correctIdx={null}
+        disabledIdx={live.selectedRenderedIndex}
+        onSelect={(idx) => myTeamId && send({ type: 'CD_STEAL_ANSWER', teamId: myTeamId, renderedIndex: idx })}
+        canClick={canSteal}
+        stage={isMaster}
+      />
+      {isHost && (
+        <Button size="lg" variant="secondary" onClick={() => send({ type: 'CD_STEAL_PASS' })} disabled={!canDispatch} className="w-full">
+          Niemand stiehlt — auflösen
+        </Button>
+      )}
+    </>
   )
 }
 
@@ -1525,12 +1669,14 @@ function CDAnsweringView({
 }
 
 function CDRevealedView({
+  teams,
   live,
   isMaster,
   isHost,
   canDispatch,
   send,
 }: {
+  teams: readonly Team[]
   live: CategoryDuelLive
   isMaster: boolean
   isHost: boolean
@@ -1544,9 +1690,20 @@ function CDRevealedView({
   const selectedIdx = live.selectedRenderedIndex
   const correctIdx = live.correctRenderedIndex
   const wasCorrect = selectedIdx === correctIdx
+  const stealTeam = live.stealTeamId ? teams.find((t) => t.id === live.stealTeamId) : null
+  const points = live.activePoints ?? live.pointsPerQuestion
 
   return (
     <>
+      <Card className="p-3 text-center text-sm text-white/85" role="status">
+        {wasCorrect
+          ? `Richtig! +${points} Punkte`
+          : stealTeam
+            ? live.stealOutcome === 'correct'
+              ? `Steal geglückt: ${stealTeam.name} +${Math.floor(points / 2)}`
+              : `Steal von ${stealTeam.name} daneben`
+            : 'Leider falsch — kein Steal'}
+      </Card>
       <QuestionCard
           questionId={question?.id}
         text={question.question}
@@ -2275,10 +2432,16 @@ function FlashRoomView({
                     {answer ? 'Stimmt' : 'Falsch'}
                   </span>
                 )}
+                {correct && (live.lastPoints?.[team.id] ?? 0) > live.pointsPerCorrect && (
+                  <span className={cn('rounded-full bg-amber-300/15 px-2 font-mono font-bold text-amber-200', isMaster ? 'text-base' : 'text-xs')}>
+                    +{live.lastPoints![team.id]} ⚡
+                  </span>
+                )}
               </div>
             )
           })}
         </div>
+        <p className="text-xs text-ink-muted">100 pro Treffer, bis +50 Tempo-Bonus für schnelle Antworten.</p>
       </Card>
 
       {/* Footer: Aktion */}
@@ -2377,8 +2540,11 @@ function LadderRoomView({
   const isMaster = !myPlayer
   const myTeamId = myPlayer?.teamId ?? null
   const currentStake = live.ladder[live.currentIndex] ?? 0
-  const allAnswered = state.round.teams.every(
-    (t) => live.teamAnswers[t.id] !== null && live.teamAnswers[t.id] !== undefined,
+  const status = live.status ?? {}
+  const isPlaying = (teamId: string) => (status[teamId] ?? 'playing') === 'playing'
+  const playingIds = state.round.teams.map((t) => t.id).filter(isPlaying)
+  const allAnswered = playingIds.every(
+    (id) => live.teamAnswers[id] !== null && live.teamAnswers[id] !== undefined,
   )
 
   if (live.phase === 'empty' || !question) {
@@ -2437,7 +2603,7 @@ function LadderRoomView({
                 'text-xs',
               )}
             >
-              Einsatz
+              {live.pot ? 'Stufe' : 'Einsatz'}
             </div>
             <div
               className={cn(
@@ -2445,7 +2611,7 @@ function LadderRoomView({
                 isMaster ? 'text-4xl md:text-5xl' : 'text-xl',
               )}
             >
-              {currentStake}
+              {live.pot ? `+${currentStake}` : currentStake}
             </div>
           </div>
           <div className={cn('flex flex-wrap gap-2', isMaster ? 'w-full pt-1' : 'ml-auto')}>
@@ -2493,12 +2659,24 @@ function LadderRoomView({
           send({ type: 'LADDER_SET_ANSWER', teamId: myTeamId, renderedIndex: idx })
         }}
         canClick={
-          live.phase === 'answering' && !isMaster && !!myTeamId && canDispatch
+          live.phase === 'answering' && !isMaster && !!myTeamId && canDispatch && isPlaying(myTeamId)
         }
         isMaster={isMaster}
         highlightMyPick={myTeamAnswer ?? undefined}
         suspense
       />
+
+      {live.pot && (
+        <LadderPotPanel
+          live={live}
+          teams={state.round.teams}
+          myTeamId={myTeamId}
+          isMaster={isMaster}
+          holding={holding}
+          canDispatch={canDispatch}
+          send={send}
+        />
+      )}
 
       {/* Team-Antworten-Panel */}
       <TeamAnswersPanel
@@ -2524,7 +2702,7 @@ function LadderRoomView({
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {revealLabel(countMissing(state.round.teams.map((t) => t.id), live.teamAnswers))}
+          {revealLabel(countMissing(playingIds, live.teamAnswers))}
         </Button>
       ) : (
         <Button
@@ -2538,6 +2716,89 @@ function LadderRoomView({
         </Button>
       )}
     </div>
+  )
+}
+
+/**
+ * Alles oder Nichts: Topf, Status und „Sichern oder weiterspielen" pro Team.
+ * Nach einer richtigen Antwort entscheidet jedes noch spielende Team; wer nicht
+ * entscheidet, sichert, wenn der Host weiterschaltet.
+ */
+function LadderPotPanel({
+  live,
+  teams,
+  myTeamId,
+  isMaster,
+  holding,
+  canDispatch,
+  send,
+}: {
+  live: PointsLadderLive
+  teams: readonly Team[]
+  myTeamId: string | null
+  isMaster: boolean
+  holding: boolean
+  canDispatch: boolean
+  send: (a: GameAction) => void
+}) {
+  const revealed = live.phase === 'revealed' && !holding
+  const isLast = live.currentIndex + 1 >= live.totalQuestions
+  return (
+    <Card className={cn('space-y-2', isMaster ? 'p-5' : 'p-3')} data-testid="ladder-pot">
+      <div className="text-xs uppercase tracking-[0.32em] text-mode-ladder">Topf · sichern oder weiterspielen</div>
+      <div className={cn('grid gap-2', isMaster ? 'md:grid-cols-2' : '')}>
+        {teams.map((team) => {
+          const st = live.status?.[team.id] ?? 'playing'
+          const pot = live.pot?.[team.id] ?? 0
+          const decision = live.decisions?.[team.id] ?? null
+          const canDecide = revealed && !isLast && st === 'playing' && pot > 0
+          const mine = team.id === myTeamId
+          const hex = getTeamColorHex(team.color)
+          return (
+            <div key={team.id} className="rounded-xl border bg-navy-900/60 px-3 py-2" style={{ borderColor: `${hex}66` }}>
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: hex }} aria-hidden />
+                <span className={cn('flex-1 font-semibold text-white', isMaster ? 'text-lg' : 'text-sm')}>{team.name}</span>
+                <span className={cn('text-xs', st === 'out' ? 'text-wrong' : st === 'banked' ? 'text-correct' : 'text-white/70')}>
+                  {st === 'out' ? 'verzockt' : st === 'banked' ? `gesichert: ${live.scores[team.id] ?? 0}` : `Topf: ${pot}`}
+                </span>
+              </div>
+              {canDecide && (
+                mine && !isMaster ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Button
+                      size="md"
+                      variant={decision === 'bank' ? 'primary' : 'secondary'}
+                      aria-pressed={decision === 'bank'}
+                      onClick={() => send({ type: 'LADDER_DECIDE', teamId: team.id, choice: 'bank' })}
+                      disabled={!canDispatch}
+                    >
+                      Sichern ({pot})
+                    </Button>
+                    <Button
+                      size="md"
+                      variant={decision === 'risk' ? 'primary' : 'secondary'}
+                      aria-pressed={decision === 'risk'}
+                      onClick={() => send({ type: 'LADDER_DECIDE', teamId: team.id, choice: 'risk' })}
+                      disabled={!canDispatch}
+                    >
+                      Weiterspielen (+{live.ladder[live.currentIndex + 1] ?? 0})
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-xs text-ink-muted">
+                    {decision === 'bank' ? 'will sichern' : decision === 'risk' ? 'spielt weiter!' : 'entscheidet …'}
+                  </div>
+                )
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {revealed && !isLast && (
+        <p className="text-xs text-ink-muted">Wer bis zum Weiterschalten nicht entscheidet, sichert seinen Topf.</p>
+      )}
+    </Card>
   )
 }
 
@@ -2581,6 +2842,13 @@ function SprinterRoomView({
     },
   )
 
+  // Zielmarke verdeckt: fremde Sprint-Punkte erst nach dem letzten Sprint (Scoreboard).
+  const myTeamIdSprint = playerId ? state.round.players.find((p) => p.id === playerId)?.teamId ?? null : null
+  const sprintScore = (teamId: string): number | null =>
+    teamId === myTeamIdSprint || (live.phase !== 'between-teams' && teamId === live.activeTeamId)
+      ? live.scores[teamId] ?? 0
+      : null
+
   if (live.phase === 'between-teams') {
     const nextTeam =
       live.currentTeamIndex + 1 < live.teamOrder.length
@@ -2590,7 +2858,7 @@ function SprinterRoomView({
       <div className="space-y-3">
         <Card className={cn('space-y-3 text-center', isMaster ? 'p-8' : 'p-5')}>
           <div className="text-xs uppercase tracking-[0.32em] text-brand-orange-soft">
-            Sprinter · Zwischenstand
+            Sprinter · Punkte bleiben bis zum Schluss verdeckt
           </div>
           <div className={cn('space-y-2', isMaster ? 'text-base' : 'text-sm')}>
             {state.round.teams.map((team) => (
@@ -2606,7 +2874,7 @@ function SprinterRoomView({
                     isMaster ? 'text-3xl' : 'text-xl',
                   )}
                 >
-                  {live.scores[team.id] ?? 0}
+                  {sprintScore(team.id) ?? '🔒'}
                 </span>
               </div>
             ))}
@@ -2678,14 +2946,12 @@ function SprinterRoomView({
         </div>
         <div className="w-full">
           <div className="flex flex-wrap gap-2">
-            {state.round.teams.map((team) => (
-              <TeamScoreChip
-                key={team.id}
-                team={team}
-                score={live.scores[team.id] ?? 0}
-                isMaster={isMaster}
-              />
-            ))}
+            {state.round.teams
+              .filter((team) => sprintScore(team.id) !== null)
+              .map((team) => (
+                <TeamScoreChip key={team.id} team={team} score={sprintScore(team.id) ?? 0} isMaster={isMaster} />
+              ))}
+            <span className="self-center text-xs text-ink-muted">Andere Teams: verdeckt</span>
           </div>
         </div>
       </Card>
@@ -2891,15 +3157,27 @@ function EliminationRoomView({
             >
               Elimination
             </div>
-            <div
-              className={cn(
-                'mt-1 font-mono text-white',
-                isMaster ? 'text-2xl md:text-3xl' : 'text-sm',
-              )}
-            >
-              {live.playerOrder.length - live.eliminatedIds.length} von{' '}
-              {live.playerOrder.length} noch dabei
-            </div>
+            {live.teamLives ? (
+              <div className={cn('mt-1 flex flex-wrap gap-x-4 gap-y-1 text-white', isMaster ? 'text-xl md:text-2xl' : 'text-sm')} data-testid="elim-lives">
+                {state.round.teams.map((team) => {
+                  const lives = live.teamLives?.[team.id] ?? 0
+                  return (
+                    <span key={team.id} className={cn('inline-flex items-center gap-1.5', lives === 0 && 'opacity-40 line-through')}>
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: getTeamColorHex(team.color) }} aria-hidden />
+                      {team.name}
+                      <span aria-label={`${lives} Leben`} className="tracking-tight text-brand-pink-soft">
+                        {'♥'.repeat(lives)}
+                        <span className="text-white/20">{'♥'.repeat(Math.max(0, ELIM_TEAM_LIVES - lives))}</span>
+                      </span>
+                    </span>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className={cn('mt-1 font-mono text-white', isMaster ? 'text-2xl md:text-3xl' : 'text-sm')}>
+                {live.playerOrder.length - live.eliminatedIds.length} von {live.playerOrder.length} noch dabei
+              </div>
+            )}
           </div>
           <div className={cn('flex flex-wrap gap-2', isMaster ? 'w-full pt-1' : 'ml-auto')}>
             {state.round.teams.map((team) => (
@@ -2988,6 +3266,12 @@ function EliminationRoomView({
         </Card>
       )}
 
+      {live.phase === 'revealed' && live.lastOutcome === 'wrong' && live.teamLives && (
+        <p className="text-center text-sm text-wrong" role="status">
+          Falsch — {activeTeam?.name} verliert ein Leben.
+        </p>
+      )}
+
       {live.phase === 'revealed' && (
         <Button
           size="lg"
@@ -2996,7 +3280,7 @@ function EliminationRoomView({
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          Nächster Spieler
+          Nächstes Team
         </Button>
       )}
     </div>
@@ -3163,6 +3447,33 @@ function BoardRoomView({
             />
           )}
 
+          {live.phase === 'steal-buzz' && (
+            <Card className={cn('space-y-2 border-amber-300/50 bg-amber-300/10', isMaster ? 'p-5' : 'p-4')}>
+              <div className="text-xs uppercase tracking-[0.32em] text-amber-200">
+                {buzzingTeam?.name} lag falsch (−{live.activeCell ? live.cellValues[live.activeCell.valueIndex] : 0}) · Steal für alle!
+              </div>
+              <div className={cn('grid gap-2', isMaster ? 'grid-cols-2' : 'grid-cols-1')}>
+                {state.round.teams
+                  .filter((team) => team.id !== live.buzzingTeamId)
+                  .filter((team) => isMaster || team.id === myPlayer?.teamId)
+                  .map((team) => (
+                    <BuzzerButton
+                      key={team.id}
+                      team={team}
+                      onBuzz={() => send({ type: 'BOARD_BUZZER', teamId: team.id })}
+                      disabled={!canDispatch}
+                      stage={isMaster}
+                    />
+                  ))}
+              </div>
+              {isHost && (
+                <Button variant="secondary" onClick={() => send({ type: 'BOARD_STEAL_PASS' })} disabled={!canDispatch} className="w-full">
+                  Niemand stiehlt — auflösen
+                </Button>
+              )}
+            </Card>
+          )}
+
           {(live.phase === 'primary-answer' || live.phase === 'steal-answer') && buzzingTeam && (
             <p
               className={cn(
@@ -3171,8 +3482,8 @@ function BoardRoomView({
               )}
             >
               {live.phase === 'primary-answer'
-                ? `${buzzingTeam.name} antwortet`
-                : `Steal — Gegenteam von ${buzzingTeam.name} antwortet`}
+                ? `${buzzingTeam.name} antwortet — falsch kostet die Punkte der Zelle`
+                : `Steal — ${state.round.teams.find((t) => t.id === answeringTeamId(state))?.name ?? 'Gegenteam'} antwortet`}
             </p>
           )}
 
@@ -3567,7 +3878,7 @@ function ExpertsRoomView({
               'text-xs',
             )}
           >
-            Fachrunde · Setup
+            Fachrunde · Setup{live.homeGame ? ' · Heimspiel' : ''}
           </div>
           <div
             className={cn(
@@ -3577,6 +3888,21 @@ function ExpertsRoomView({
           >
             Jeder Spieler wählt ein Fachgebiet
           </div>
+          <div className={cn('mt-1 text-ink-muted', isMaster ? 'text-base' : 'text-xs')}>
+            Jedes Team bekommt {live.questionsPerTeam ?? live.questionsPerPlayer} Fragen, egal wie groß es ist — im Team wechselt ihr euch ab.
+          </div>
+          {isHost && (
+            <Button
+              variant={live.homeGame ? 'primary' : 'secondary'}
+              size="md"
+              className="mt-3"
+              aria-pressed={!!live.homeGame}
+              onClick={() => send({ type: 'EXPERTS_SET_HOME_GAME', enabled: !live.homeGame })}
+              disabled={!canDispatch}
+            >
+              {live.homeGame ? '🏠 Heimspiel an: Fächer aus den Profilen' : '🏠 Heimspiel: Fächer aus den Profilen übernehmen'}
+            </Button>
+          )}
         </Card>
         <div className="space-y-2">
           {live.playerOrder.map((id) => {
@@ -3673,7 +3999,7 @@ function ExpertsRoomView({
                 isMaster ? 'text-2xl md:text-3xl' : 'text-sm',
               )}
             >
-              Frage {live.currentStep + 1} / {live.questionsPerPlayer} · {live.pointsPerCorrect} Punkte
+              Frage {live.currentStep + 1} / {live.questionsPerTeam ?? live.questionsPerPlayer} · {live.pointsPerCorrect} Punkte
             </div>
           </div>
           {live.phase === 'primary' && (
@@ -3796,7 +4122,7 @@ function ExpertsRoomView({
                 'text-xs',
               )}
             >
-              Steal — Gegenteam ist dran
+              Steal — alle anderen Teams dürfen, wer zuerst tippt (halbe Punkte)
             </div>
           </Card>
           <OptionsGrid
@@ -3804,7 +4130,13 @@ function ExpertsRoomView({
             correctIdx={null}
             selectedIdxByTeam={{}}
             teams={state.round.teams}
-            onSelect={(idx) => send({ type: 'EXPERTS_STEAL_ANSWER', renderedIndex: idx })}
+            onSelect={(idx) =>
+              send(
+                myPlayer?.teamId && isOpponent
+                  ? { type: 'EXPERTS_STEAL_ANSWER', renderedIndex: idx, teamId: myPlayer.teamId }
+                  : { type: 'EXPERTS_STEAL_ANSWER', renderedIndex: idx },
+              )
+            }
             canClick={canDispatch && (isMaster || isOpponent)}
             isMaster={isMaster}
           />
@@ -3813,6 +4145,12 @@ function ExpertsRoomView({
 
       {live.phase === 'revealed' && (
         <>
+          {live.stealOutcome && live.stealTeamId && (
+            <p className="text-center text-sm text-white/80" role="status">
+              Steal von {state.round.teams.find((t) => t.id === live.stealTeamId)?.name}:{' '}
+              {live.stealOutcome === 'correct' ? `richtig, +${Math.floor(live.pointsPerCorrect / 2)}` : 'daneben'}
+            </p>
+          )}
           <OptionsGrid
             options={live.shuffledOptions}
             correctIdx={live.correctRenderedIndex}
@@ -3830,7 +4168,8 @@ function ExpertsRoomView({
             disabled={!canDispatch || !(isHost || isMaster)}
             className={cn('w-full', isMaster && 'h-16 text-lg')}
           >
-            {live.currentIndex + 1 >= live.playerOrder.length * live.questionsPerPlayer
+            {live.currentIndex + 1 >=
+            (live.teamOrder ? live.teamOrder.length * (live.questionsPerTeam ?? live.questionsPerPlayer) : live.playerOrder.length * live.questionsPerPlayer)
               ? 'Runde beenden'
               : 'Nächste Frage'}
           </Button>
@@ -4252,6 +4591,14 @@ const GEO_TITLE: Record<GeoLive['variant'], string> = {
   history: 'Zeitreise',
 }
 
+/** Weltkarte: Variante der aktuellen Runde als Kurzlabel. */
+const WORLD_MAP_LABEL: Record<GeoLive['variant'], string> = {
+  place: 'Ort',
+  hints: 'Hinweise',
+  shape: 'Umriss',
+  history: 'Ereignis',
+}
+
 function GeoRoomView({
   state,
   live,
@@ -4307,9 +4654,11 @@ function GeoRoomView({
     <div className="space-y-3">
       <Card className={cn('flex flex-wrap items-center gap-3', isMaster ? 'p-5' : 'p-3')}>
         <div className="min-w-0">
-          <div className="text-xs uppercase tracking-[0.32em] text-correct">{GEO_TITLE[live.variant]}</div>
+          <div className="text-xs uppercase tracking-[0.32em] text-correct" data-testid="geo-title">
+            {live.variants ? `Weltkarte · ${WORLD_MAP_LABEL[live.variant]}` : GEO_TITLE[live.variant]}
+          </div>
           <div className={cn('mt-1 font-mono text-white', isMaster ? 'text-2xl' : 'text-sm')}>
-            Ort {live.currentIndex + 1} / {live.totalRounds}
+            {live.variants ? 'Runde' : 'Ort'} {live.currentIndex + 1} / {live.totalRounds}
           </div>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
@@ -4379,7 +4728,7 @@ function GeoRoomView({
           disabled={!canDispatch}
           onClick={() => send({ type: revealed ? 'GEO_NEXT' : 'GEO_REVEAL' })}
         >
-          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Ort'}
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : live.variants ? 'Nächste Runde' : 'Nächster Ort'}
         </Button>
       )}
     </div>
@@ -4681,6 +5030,51 @@ function PlayingPhaseView({
   )
 }
 
+/**
+ * Aufschlüsselung pro Modus: welche Platzierungspunkte jedes Team bekommen hat
+ * (Finale ×2, Stechen +1). Eine Zeile pro Modus, eine Spalte pro Team.
+ */
+function ResultBreakdown({ state }: { state: GameState }) {
+  const round = state.round!
+  const finale = finaleModeIndex(round.gameModes)
+  return (
+    <div className="space-y-1.5 border-t border-white/10 pt-3 text-xs text-ink-muted" data-testid="result-breakdown">
+      <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em]">
+        <span className="flex-1">Modus · Platzierungspunkte</span>
+        {round.teams.map((t) => (
+          <span key={t.id} className="w-12 text-right" title={t.name}>
+            <span className="inline-block h-2 w-2 rounded-full" style={{ background: getTeamColorHex(t.color) }} aria-hidden />
+            <span className="sr-only">{t.name}</span>
+          </span>
+        ))}
+      </div>
+      {state.results.map((r, i) => {
+        const mode = MODES_BY_ID[r.gameModeId]
+        const awards = awardedMatchPoints(r, i, round.gameModes)
+        const unscored = !r.tiebreak && !mode?.scoresMatchPoint
+        return (
+          <div key={i} className="flex items-center gap-2">
+            <span className="flex-1 truncate">
+              {r.tiebreak ? 'Stechen: ' : `${i + 1}. `}
+              {mode?.name ?? r.gameModeId}
+              {!r.tiebreak && i === finale && <span className="ml-1.5 font-semibold text-amber-200">Finale ×2</span>}
+              {unscored && <span className="ml-1.5 text-white/45">ohne Wertung</span>}
+            </span>
+            {round.teams.map((t) => {
+              const pts = awards[t.id] ?? 0
+              return (
+                <span key={t.id} className={cn('w-12 text-right font-mono', pts > 0 ? 'font-bold text-white' : 'text-white/35')}>
+                  {unscored ? '–' : `+${pts}`}
+                </span>
+              )
+            })}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function ScoreboardPhaseView({
   state,
   isHost,
@@ -4729,26 +5123,8 @@ function ScoreboardPhaseView({
             </div>
           ))}
         </div>
-        {state.round && state.results.length > 1 && (
-          <div className="space-y-1 border-t border-white/10 pt-3 text-xs text-ink-muted">
-            {state.results.map((r, i) => {
-              const mode = MODES_BY_ID[r.gameModeId]
-              const w = state.round!.teams.find((t) => t.id === r.winnerTeamId)
-              const pts = r.tiebreak ? 1 : mode?.scoresMatchPoint ? matchPointsForMode(i, state.round!.gameModes.length) : 0
-              return (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="flex-1 truncate">
-                    {r.tiebreak ? 'Stechen: ' : `${i + 1}. `}
-                    {mode?.name ?? r.gameModeId}
-                    {pts === 2 && <span className="ml-1.5 font-semibold text-amber-200">Finale ×2</span>}
-                  </span>
-                  <span className="text-white/75">
-                    {!r.tiebreak && !mode?.scoresMatchPoint ? 'ohne Wertung' : w ? `${w.name} +${pts}` : 'Gleichstand'}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+        {state.round && state.results.length > 0 && (
+          <ResultBreakdown state={state} />
         )}
       </Card>
 
