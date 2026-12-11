@@ -26,6 +26,8 @@ import {
   Volume2,
   VolumeX,
   Crown,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react'
 import type {
   AroundCornerLive,
@@ -79,7 +81,8 @@ import { ConfettiBurst } from '@/components/ConfettiBurst'
 import { ModeTransitionSplash } from '@/components/ModeTransitionSplash'
 import { ConnectionToast } from '@/components/ConnectionToast'
 import { PlayerTeamMatesPanel } from '@/components/PlayerTeamMatesPanel'
-import { HostActionBar } from '@/components/HostActionBar'
+import { HostActionBar, resolveHostAction } from '@/components/HostActionBar'
+import { useStageControls } from '@/hooks/useStageControls'
 import { findMatchWinner, WinnerHero } from '@/components/WinnerHero'
 import { useRoomSync } from '@/hooks/useRoomSync'
 import { useDeviceProfileSync } from '@/hooks/useDeviceProfileSync'
@@ -92,10 +95,12 @@ import { countMissing, isSuspenseKind, revealLabel, REVEAL_SUSPENSE_MS } from '@
 import { ReactionBar, ReactionLayer } from '@/components/show/Reactions'
 import { MatchProgress } from '@/components/show/MatchProgress'
 import { useWakeLock } from '@/hooks/useWakeLock'
+import { prefetchCatalogWhenIdle } from '@/hooks/useCatalogReady'
 import { readRoomIdentity, saveRoomIdentity } from '@/lib/roomIdentity'
 import { leaveRoomUrl } from '@/lib/rejoin'
 import { LeaveRoomDialog } from '@/components/LeaveRoomDialog'
 import { cn } from '@/lib/classnames'
+import { readRemotePlayerId, remoteLink, saveRemotePlayerId, takeRemoteKey } from '@/lib/hostRemote'
 
 export default function RoomLobbyPage() {
   const { code } = useParams<{ code: string }>()
@@ -105,9 +110,14 @@ export default function RoomLobbyPage() {
   const roomCode = (code ?? '').trim().toUpperCase()
   const wsUrl = import.meta.env.VITE_WS_URL
 
+  // Host-Fernbedienung? Schlüssel kommt aus `#remote=…` (wird sofort aus der
+  // Adresszeile entfernt) bzw. aus dem sessionStorage dieses Tabs.
+  const [remoteKey] = useState(() => takeRemoteKey(roomCode))
+  const isRemote = !!remoteKey
+
   // Query-Params haben Vorrang, sonst Fallback auf gespeicherte Identity.
   const identity = useMemo(() => readRoomIdentity(), [])
-  const playerName = searchParams.get('name') ?? identity.playerName ?? ''
+  const playerName = isRemote ? 'Host-Handy' : searchParams.get('name') ?? identity.playerName ?? ''
   // URL-Parsing für Rolle & Bühnen-Modus. Legacy: alte Bookmarks/URLs mit
   // `role=master` werden als "Host + reine Bühne" interpretiert.
   const rawRole = searchParams.get('role') ?? 'player'
@@ -121,9 +131,10 @@ export default function RoomLobbyPage() {
     wsUrl,
     roomCode,
     playerName,
-    role: requestedRole,
-    stageOnly: requestedStageOnly,
-    playerId: identity.playerId ?? undefined,
+    role: isRemote ? 'host' : requestedRole,
+    stageOnly: isRemote ? false : requestedStageOnly,
+    playerId: (isRemote ? readRemotePlayerId(roomCode) : identity.playerId) ?? undefined,
+    remoteKey: remoteKey ?? undefined,
     enabled: !!wsUrl && !!roomCode && !!playerName,
   })
 
@@ -131,16 +142,24 @@ export default function RoomLobbyPage() {
   // beantwortet). Solange wir noch nicht verbunden sind, verwenden wir die
   // angefragten Werte als Vorschau — sonst würde die UI zwischen Player-
   // und Host-Optik hin- und herflackern beim Reconnect.
-  const role: 'player' | 'host' = room.role ?? requestedRole
-  const stageOnly: boolean = room.stageOnly ?? requestedStageOnly
+  const role: 'player' | 'host' = isRemote ? 'host' : room.role ?? requestedRole
+  // Die Fernbedienung ist serverseitig „ohne Team"; sie zeigt aber kein Bühnen-Layout.
+  const stageOnly: boolean = isRemote ? false : room.stageOnly ?? requestedStageOnly
   const isHost = role === 'host'
 
   // Bei erstem JOINED die Server-bestätigte playerId in localStorage merken.
   useEffect(() => {
     if (room.status === 'joined' && room.playerId) {
-      saveRoomIdentity({ playerId: room.playerId, playerName })
+      if (isRemote) saveRemotePlayerId(roomCode, room.playerId)
+      else saveRoomIdentity({ playerId: room.playerId, playerName })
     }
-  }, [room.status, room.playerId, playerName])
+  }, [room.status, room.playerId, playerName, isRemote, roomCode])
+
+  // Fragenkatalog erst nach dem Beitreten und nur beim Host vorladen (Einrichtung,
+  // Fragen-Editor). Spieler laden ihn nur, wenn sie die Interessen-Suche öffnen.
+  useEffect(() => {
+    if (room.status === 'joined' && room.role === 'host') prefetchCatalogWhenIdle()
+  }, [room.status, room.role])
 
   // Kein Name → zurück auf Entry.
   useEffect(() => {
@@ -402,8 +421,47 @@ export default function RoomLobbyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentLiveKind, currentPhase, currentModeIndex, room.state?.round])
 
+  // ---- TV als Bühne ------------------------------------------------------
+  // Auf dem Bühnen-Gerät: keine Website-Navigation, große Schrift, Host-Knöpfe
+  // fürs Publikum verborgen (erscheinen bei Mausbewegung oder H), Tastatur-
+  // Shortcuts und Vollbild.
+  const isStageDevice = stageOnly && isHost
+  const stageControls = useStageControls({
+    enabled: isStageDevice,
+    onPrimary: () => {
+      if (!room.state || currentPhase !== 'playing') return
+      const next = resolveHostAction(room.state)
+      if (next) send(next.action)
+    },
+  })
+  const audienceMode = isStageDevice && (currentPhase === 'playing' || currentPhase === 'scoreboard')
+
+  if (isRemote) {
+    return (
+      <HostRemoteView
+        roomCode={roomCode}
+        status={room.status}
+        state={room.state}
+        playerId={room.playerId}
+        lastError={room.lastError}
+        canDispatch={canDispatch}
+        send={send}
+        onReconnect={room.reconnectNow}
+      />
+    )
+  }
+
   return (
-    <ScreenLayout variant="stage">
+    <ScreenLayout
+      variant="stage"
+      hideNav={stageOnly}
+      hideFooter={stageOnly}
+      className={cn(
+        stageOnly && 'stage-screen',
+        audienceMode && 'stage-audience',
+        stageControls.visible && 'stage-controls-visible',
+      )}
+    >
       {confirmLeave && (
         <LeaveRoomDialog roomCode={roomCode} onStay={() => setConfirmLeave(false)} onLeave={leaveRoom} />
       )}
@@ -450,20 +508,34 @@ export default function RoomLobbyPage() {
       <div
         className={cn(
           'mx-auto space-y-4 p-4 md:p-6',
-          stageOnly ? 'max-w-6xl' : 'max-w-3xl',
+          stageOnly ? 'max-w-[min(112rem,94vw)]' : 'max-w-3xl',
         )}
       >
-        {/* Header */}
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Header — auf der Bühne Teil der Host-Steuerung (im Spiel verborgen). */}
+        <div className="flex flex-nowrap items-center gap-2 sm:gap-3" {...(stageOnly ? { 'data-host-control': '' } : {})}>
           <Button
             variant="ghost"
             size="md"
+            className="flex-shrink-0 px-3 sm:px-5"
             leading={<ArrowLeft className="h-4 w-4" />}
             onClick={() => (currentPhase === 'playing' ? setConfirmLeave(true) : leaveRoom())}
           >
             Verlassen
           </Button>
-          <div className="flex-1" />
+          <div className="min-w-0 flex-1" />
+          {isStageDevice && room.hostRemoteKey && <HostRemotePairing roomCode={roomCode} remoteKey={room.hostRemoteKey} />}
+          {isStageDevice && (
+            <button
+              type="button"
+              onClick={stageControls.toggleFullscreen}
+              aria-pressed={stageControls.fullscreen}
+              title="Vollbild (F)"
+              className="inline-flex h-11 flex-shrink-0 items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
+            >
+              {stageControls.fullscreen ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+              {stageControls.fullscreen ? 'Vollbild beenden' : stageControls.fullscreenUnsupported ? 'Vollbild: F11' : 'Vollbild'}
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleSound}
@@ -471,10 +543,10 @@ export default function RoomLobbyPage() {
             aria-label={soundEnabled ? 'Sound aus' : 'Sound an'}
             title={soundEnabled ? 'Sound aus' : 'Sound an'}
             className={cn(
-              'flex h-9 w-9 items-center justify-center rounded-lg border transition-colors',
+              'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan',
               soundEnabled
                 ? 'border-brand-purple/40 bg-brand-purple/10 text-brand-purple-soft hover:bg-brand-purple/20'
-                : 'border-white/10 bg-white/[0.03] text-white/40 hover:text-white/70',
+                : 'border-white/10 bg-white/[0.03] text-white/75 hover:text-white',
             )}
           >
             {soundEnabled ? (
@@ -517,20 +589,20 @@ export default function RoomLobbyPage() {
             <div className="flex flex-wrap items-center gap-4">
               <div>
                 <div className="text-xs uppercase tracking-[0.32em] text-ink-muted">
-                  Room-Code
+                  Raum-Code
                 </div>
                 <button
                   onClick={copyCode}
                   className="mt-1 inline-flex items-center gap-2 font-mono text-3xl font-bold tracking-[0.32em] text-white hover:text-brand-purple-soft"
                 >
                   {roomCode}
-                  <Copy className="h-4 w-4 text-white/40" />
+                  <Copy className="h-4 w-4 text-white/60" />
                 </button>
               </div>
               <div className="flex-1" />
               <div className="text-right">
                 <div className="text-xs uppercase tracking-[0.32em] text-ink-muted">
-                  {myTeam ? myTeam.name : 'Player'}
+                  {myTeam ? myTeam.name : 'Spieler:in'}
                 </div>
                 <div className="mt-1 flex items-center justify-end gap-2 font-semibold text-white">
                   {myTeamColor && (
@@ -631,11 +703,166 @@ export default function RoomLobbyPage() {
             </div>
           )}
       </div>
+
+      {/* Bühne: Tastatur-Hinweis. Die Host-Knöpfe der Modus-Ansicht erscheinen
+          bei Mausbewegung/H an Ort und Stelle (data-host-control). */}
+      {isStageDevice && (
+        <StageKeyHint audience={audienceMode} />
+      )}
     </ScreenLayout>
   )
 }
 
 // ---------- Sub-Komponenten -------------------------------------------------
+
+/**
+ * Kopplung der Host-Fernbedienung am TV: zeigt den Kopplungs-QR nur auf
+ * Knopfdruck und blendet ihn nach einer Minute wieder aus. Wer ihn scannt,
+ * bekommt die volle Host-Steuerung — deshalb nie dauerhaft im Bild.
+ */
+const PAIRING_VISIBLE_MS = 60_000
+
+function HostRemotePairing({ roomCode, remoteKey }: { roomCode: string; remoteKey: string }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const t = window.setTimeout(() => setOpen(false), PAIRING_VISIBLE_MS)
+    return () => window.clearTimeout(t)
+  }, [open])
+  const link = remoteLink(window.location.origin, roomCode, remoteKey)
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex h-11 flex-shrink-0 items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
+      >
+        <span aria-hidden>📱</span> Host-Handy koppeln
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pair-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900/85 p-6 backdrop-blur"
+          onClick={() => setOpen(false)}
+        >
+          <Card className="max-w-md space-y-4 p-6 text-center" onClick={(e) => e.stopPropagation()}>
+            <h2 id="pair-title" className="font-display text-2xl font-bold text-white">Host-Handy koppeln</h2>
+            <p className="text-sm text-ink-muted">
+              Nur der Host scannt diesen Code: Das Handy wird zur Fernbedienung mit voller Steuerung
+              (Auflösen, Weiter, Modi). Der Code verschwindet nach einer Minute.
+            </p>
+            <div className="mx-auto inline-block rounded-xl bg-white p-3" data-remote-link={link}>
+              <QRCodeSVG value={link} size={240} level="M" marginSize={0} />
+            </div>
+            <Button variant="secondary" className="w-full" onClick={() => setOpen(false)} autoFocus>
+              Schließen
+            </Button>
+          </Card>
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * Host-Fernbedienung am Handy: Show-Steuerung ohne Team, ohne Bühnen-Layout.
+ * Setup, Lobby und Endstand nutzen die normalen Host-Ansichten; im Spiel steht
+ * die wichtigste Aktion groß oben, alle übrigen Bedienelemente darunter.
+ */
+function HostRemoteView({
+  roomCode,
+  status,
+  state,
+  playerId,
+  lastError,
+  canDispatch,
+  send,
+  onReconnect,
+}: {
+  roomCode: string
+  status: ReturnType<typeof useRoomSync>['status']
+  state: GameState | null
+  playerId: string | null
+  lastError: string | null
+  canDispatch: boolean
+  send: (a: GameAction) => void
+  onReconnect: () => void
+}) {
+  const navigate = useNavigate()
+  const phase = state?.phase ?? null
+  return (
+    <ScreenLayout variant="stage" hideNav hideFooter>
+      <div className="mx-auto max-w-3xl space-y-4 p-4" data-testid="host-remote">
+        <div className="flex flex-nowrap items-center gap-2">
+          <Button variant="ghost" size="md" className="flex-shrink-0 px-3" leading={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate('/')}>
+            Beenden
+          </Button>
+          <div className="min-w-0 flex-1 text-center leading-tight">
+            <div className="truncate text-xs uppercase tracking-[0.2em] text-brand-purple-soft">🎬 Fernbedienung</div>
+            <div className="font-mono text-sm font-bold text-white">{roomCode}</div>
+          </div>
+          <StatusBadge status={status} />
+        </div>
+        {status === 'error' ? (
+          <ConnectionToast tone="error" label="Kopplung" message={lastError ?? 'Kopplungs-Link ungültig — am TV „Host-Handy koppeln" neu öffnen.'} />
+        ) : lastError ? (
+          <ConnectionToast tone="error" label="Fehler" message={lastError} />
+        ) : status === 'reconnecting' ? (
+          <ConnectionToast
+            tone="info"
+            label="Verbindung"
+            message="Wird wiederhergestellt …"
+            showSpinner
+            action={
+              <button type="button" onClick={onReconnect} className="min-h-[44px] flex-shrink-0 rounded-lg border border-white/30 bg-white/10 px-3 text-sm font-semibold hover:bg-white/20">
+                Jetzt verbinden
+              </button>
+            }
+          />
+        ) : null}
+        {!state ? (
+          status === 'error' ? null : <LoadingCard label="Verbinde …" />
+        ) : phase === 'playing' ? (
+          <>
+            <MatchProgress state={state} stage={false} />
+            <div className="sticky top-0 z-30 -mx-4 bg-navy-900/95 px-4 py-2 backdrop-blur">
+              <HostActionBar state={state} canDispatch={canDispatch} send={send} complete />
+            </div>
+            <details className="rounded-card border-2 border-white/10 bg-navy-900/80 p-3">
+              <summary className="min-h-[44px] cursor-pointer py-2 text-sm font-semibold text-white">
+                Alle Bedienelemente (wie am TV)
+              </summary>
+              <div className="mt-3">
+                <PhaseView state={state} role="host" stageOnly playerId={playerId} canDispatch={canDispatch} send={send} />
+              </div>
+            </details>
+          </>
+        ) : (
+          <PhaseView state={state} role="host" stageOnly playerId={playerId} canDispatch={canDispatch} send={send} />
+        )}
+      </div>
+    </ScreenLayout>
+  )
+}
+
+/**
+ * Tastatur-Hinweis für den Host am TV. Vor dem Spiel immer sichtbar, im Spiel
+ * nur, solange die Host-Steuerung eingeblendet ist (Publikum sieht ihn nicht).
+ */
+function StageKeyHint({ audience }: { audience: boolean }) {
+  return (
+    <div
+      {...(audience ? { 'data-host-control': '' } : {})}
+      className="fixed bottom-4 left-4 z-40 rounded-xl border border-white/15 bg-navy-900/90 px-3 py-2 text-xs text-ink-muted backdrop-blur"
+      data-testid="stage-key-hint"
+    >
+      <kbd className="font-mono text-white">Leertaste</kbd>/<kbd className="font-mono text-white">→</kbd> auflösen & weiter ·{' '}
+      <kbd className="font-mono text-white">F</kbd> Vollbild · <kbd className="font-mono text-white">H</kbd> Steuerung
+    </div>
+  )
+}
 
 /**
  * Presentation-Hero für die Master-Rolle: großer Room-Code, QR-Code für
@@ -672,27 +899,27 @@ function MasterHero({
             <span className="font-mono text-6xl font-bold tracking-[0.16em] text-white md:text-7xl">
               {roomCode}
             </span>
-            <Copy className="h-5 w-5 text-white/30 transition-colors group-hover:text-brand-purple-soft" />
+            <Copy className="h-5 w-5 text-white/60 transition-colors group-hover:text-brand-purple-soft" />
           </button>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/70">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              {playerCount} {playerCount === 1 ? 'Player' : 'Player'} im Raum
+              {playerCountLabel(playerCount)}
             </span>
-            <span className="font-mono text-white/50">{joinUrl}</span>
+            <span className="font-mono text-white/75">{joinUrl}</span>
           </div>
         </div>
         <div className="flex flex-col items-center gap-1">
           <div className="rounded-xl bg-white p-2">
             <QRCodeSVG
               value={joinUrl}
-              size={140}
+              size={300}
               level="M"
               marginSize={0}
             />
           </div>
-          <div className="text-xs uppercase tracking-[0.22em] text-white/40">
-            scan me
+          <div className="text-sm uppercase tracking-[0.22em] text-white/80">
+            Mit dem Handy scannen
           </div>
         </div>
       </div>
@@ -724,7 +951,7 @@ function PlayerInGameStrip({
           aria-hidden
         />
       )}
-      <span className="text-ink-muted">{teamName ?? 'Player'}</span>
+      <span className="text-ink-muted">{teamName ?? 'Spieler:in'}</span>
       <span>· {playerName}</span>
     </div>
   )
@@ -741,7 +968,7 @@ function MasterCompactHeader({
     <Card className="border-brand-purple/30 bg-brand-purple/[0.04] p-3">
       <div className="flex items-center gap-3">
         <div className="text-xs uppercase tracking-[0.32em] text-brand-purple-soft">
-          Room
+          Raum
         </div>
         <button
           type="button"
@@ -749,7 +976,7 @@ function MasterCompactHeader({
           className="inline-flex items-center gap-2 font-mono text-2xl font-bold tracking-[0.24em] text-white hover:text-brand-purple-soft"
         >
           {roomCode}
-          <Copy className="h-3.5 w-3.5 text-white/30" />
+          <Copy className="h-3.5 w-3.5 text-white/60" />
         </button>
       </div>
     </Card>
@@ -772,7 +999,7 @@ function StatusBadge({ status }: { status: ReturnType<typeof useRoomSync>['statu
     <span
       className={cn(
         // Feste Breite: Statuswechsel („Verbunden" ↔ „Betrete Raum") verschiebt den Header nicht.
-        'inline-flex w-28 items-center justify-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap',
+        'inline-flex w-24 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap sm:w-28',
         map.tone,
       )}
     >
@@ -947,11 +1174,17 @@ function PhaseView({
         <ScoreboardPhaseView
           state={state}
           isHost={isHost}
+          stage={stageOnly}
           canDispatch={canDispatch}
           send={send}
         />
       )
   }
+}
+
+/** „1 Spieler:in im Raum" / „3 Spieler:innen im Raum" — ein Begriff überall. */
+function playerCountLabel(n: number): string {
+  return `${n} ${n === 1 ? 'Spieler:in' : 'Spieler:innen'} im Raum`
 }
 
 /** Room-Code aus der URL (/room/ABCD) — für Teilen-Links in Unterkomponenten. */
@@ -1094,7 +1327,7 @@ function LobbyPhaseView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const round = state.round
   const isHost = role === 'host'
   const pool = round.players.filter((p) => p.teamId === null)
@@ -1107,25 +1340,9 @@ function LobbyPhaseView({
     <div className="space-y-4">
       <LobbySteps current={readyToStart ? 2 : 1} />
 
-      <ShowPanel eyebrow={round.name} title={`${round.players.length} im Raum`}>
-        <InviteButton roomCode={roomCodeFromPath()} />
-        <div className="flex flex-wrap gap-1.5">
-          {modeNames.map((name) => (
-            <span key={name} className="rounded-full border border-brand-purple/40 bg-brand-purple/10 px-2.5 py-0.5 text-xs text-brand-purple-soft">
-              {name}
-            </span>
-          ))}
-        </div>
-      </ShowPanel>
-
-      {myPlayer && (
-        <>
-          <PlayerSelfCard state={state} me={myPlayer} canDispatch={canDispatch} send={send} />
-          <PlayerInterestsPanel me={myPlayer} send={send} disabled={!canDispatch} defaultCollapsed={false} />
-        </>
-      )}
-
-      <ShowPanel eyebrow="Teams" title={readyToStart ? 'Alle sind eingeteilt' : 'Wählt eure Teams'}>
+      {/* Handy: Team-Wahl zuerst (große, ganz tippbare Karten), dann Profil,
+          Interessen optional und eingeklappt, Raum-Infos zuletzt. */}
+      <ShowPanel eyebrow="Teams" title={readyToStart ? 'Alle sind eingeteilt' : myPlayer && !myPlayer.teamId ? 'Wähl dein Team' : 'Wählt eure Teams'}>
         <div className="grid gap-2 sm:grid-cols-2">
           {round.teams.map((team) => (
             <TeamCard
@@ -1153,10 +1370,28 @@ function LobbyPhaseView({
           </div>
         )}
         {isHost && round.players.length > 1 && (
-          <Button variant="ghost" size="md" onClick={() => send({ type: 'SHUFFLE_PLAYERS' })} disabled={!canDispatch} className="w-full">
+          <Button data-host-control variant="ghost" size="md" onClick={() => send({ type: 'SHUFFLE_PLAYERS' })} disabled={!canDispatch} className="w-full">
             Teams zufällig auslosen
           </Button>
         )}
+      </ShowPanel>
+
+      {myPlayer && (
+        <>
+          <PlayerSelfCard state={state} me={myPlayer} canDispatch={canDispatch} send={send} />
+          <PlayerInterestsPanel me={myPlayer} send={send} disabled={!canDispatch} defaultCollapsed />
+        </>
+      )}
+
+      <ShowPanel eyebrow={round.name} title={playerCountLabel(round.players.length)}>
+        <InviteButton roomCode={roomCodeFromPath()} />
+        <div className="flex flex-wrap gap-1.5">
+          {modeNames.map((name) => (
+            <span key={name} className="rounded-full border border-brand-purple/40 bg-brand-purple/10 px-2.5 py-0.5 text-xs text-brand-purple-soft">
+              {name}
+            </span>
+          ))}
+        </div>
       </ShowPanel>
 
       {isHost && (
@@ -1174,22 +1409,22 @@ function LobbyPhaseView({
       <StickyCta
         hint={
           !readyToStart
-            ? `${pool.length} ${pool.length === 1 ? 'Spieler wählt' : 'Spieler wählen'} noch ein Team`
+            ? `${pool.length} ${pool.length === 1 ? 'Spieler:in wählt' : 'Spieler:innen wählen'} noch ein Team`
             : !isHost
               ? 'Alle bereit — der Host startet'
               : stageOnly
-                ? 'Alle bereit — starte die Runde auf der Bühne'
+                ? 'Alle bereit — starte das Spiel'
                 : undefined
         }
       >
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'START_PLAYING' })}
           disabled={!canDispatch || !readyToStart || !isHost}
           className="w-full"
         >
-          {isHost ? 'Runde starten' : readyToStart ? 'Wartet auf den Host' : 'Wartet auf Team-Auswahl'}
+          {isHost ? 'Spiel starten' : readyToStart ? 'Wartet auf den Host' : 'Wartet auf Team-Auswahl'}
         </Button>
       </StickyCta>
     </div>
@@ -1261,7 +1496,7 @@ function PlayerSelfCard({
               value={me.name}
               onChange={(e) => send({ type: 'SET_PLAYER_NAME', playerId: me.id, name: e.target.value })}
               disabled={!canDispatch}
-              className="w-full rounded-xl bg-white/10 px-3 py-2 text-lg font-semibold text-white placeholder-white/30 disabled:opacity-50"
+              className="w-full rounded-xl bg-white/10 px-3 py-2 text-lg font-semibold text-white placeholder-white/55 disabled:opacity-50"
               placeholder="Dein Name"
               maxLength={40}
             />
@@ -1275,7 +1510,7 @@ function PlayerSelfCard({
                 {team.name}
               </span>
             ) : (
-              <span className="text-wrong">Noch kein Team — unten beitreten</span>
+              <span className="text-brand-cyan-soft">Noch kein Team — oben eins wählen</span>
             )}
             <Link to="/profil" className="ml-auto text-brand-cyan-soft hover:text-brand-cyan">
               Avatar ändern
@@ -1316,7 +1551,7 @@ function CategoryDuelRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
 
   const teams = state.round.teams
   const currentTeam = teams[live.currentTeamIndex] ?? null
@@ -1537,7 +1772,7 @@ function CDPickTopicView({
               {isUsed && (
                 <span
                   className={cn(
-                    'uppercase tracking-wider text-white/40',
+                    'uppercase tracking-wider text-white/60',
                     'text-xs',
                   )}
                 >
@@ -1549,7 +1784,7 @@ function CDPickTopicView({
         })}
       </div>
       {(isMyTurn || isHost) && (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'CD_CONFIRM_TOPIC' })}
@@ -1609,7 +1844,7 @@ function CDStealView({
         stage={isMaster}
       />
       {isHost && (
-        <Button size="lg" variant="secondary" onClick={() => send({ type: 'CD_STEAL_PASS' })} disabled={!canDispatch} className="w-full">
+        <Button data-host-control size="lg" variant="secondary" onClick={() => send({ type: 'CD_STEAL_PASS' })} disabled={!canDispatch} className="w-full">
           Niemand stiehlt — auflösen
         </Button>
       )}
@@ -1722,14 +1957,14 @@ function CDRevealedView({
         stage={isMaster}
       />
 
-      <Button
+      <Button data-host-control
         size="lg"
         variant="primary"
         onClick={() => send({ type: 'CD_NEXT_TURN' })}
         disabled={!canDispatch || !isHost}
         className={cn('w-full', isMaster && 'h-16 text-lg')}
       >
-        {live.usedTopics.length >= live.battleTopics.length ? 'Runde beenden' : 'Nächste Runde'}
+        {live.usedTopics.length >= live.battleTopics.length ? 'Modus beenden' : 'Nächster Zug'}
       </Button>
     </>
   )
@@ -1763,7 +1998,7 @@ function SpotlightRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
 
   const activePlayer = live.activePlayerId
     ? state.round.players.find((p) => p.id === live.activePlayerId)
@@ -1788,7 +2023,7 @@ function SpotlightRoomView({
         <div className="text-lg text-white/80">
           Keine spielbaren Interessen im Roster.
         </div>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'FINISH_MODE' })}
@@ -1936,7 +2171,7 @@ function SpotlightRoomView({
             isMaster={isMaster}
             live={live}
           />
-          <Button
+          <Button data-host-control
             size="lg"
             variant="primary"
             onClick={() => send({ type: 'SPOTLIGHT_NEXT' })}
@@ -1944,7 +2179,7 @@ function SpotlightRoomView({
             className={cn('w-full', isMaster && 'h-16 text-lg')}
           >
             {live.currentIndex + 1 >= live.playerOrder.length
-              ? 'Runde beenden'
+              ? 'Modus beenden'
               : 'Nächster Spieler'}
           </Button>
         </>
@@ -1990,10 +2225,10 @@ function SpotlightPrimaryPanel({
       />
       {isMaster && (
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={() => send({ type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' })} disabled={!canDispatch}>
+          <Button data-host-control variant="secondary" onClick={() => send({ type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' })} disabled={!canDispatch}>
             Mündlich richtig
           </Button>
-          <Button variant="secondary" onClick={() => send({ type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'wrong' })} disabled={!canDispatch}>
+          <Button data-host-control variant="secondary" onClick={() => send({ type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'wrong' })} disabled={!canDispatch}>
             Mündlich falsch
           </Button>
         </div>
@@ -2082,7 +2317,7 @@ function AroundCornerRoomView({
     return (
       <Card className="space-y-2 p-6 text-center">
         <div className="text-lg text-white/80">Kein Rätsel mehr im Katalog.</div>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'AC_NEXT' })}
@@ -2176,7 +2411,7 @@ function AroundCornerRoomView({
       {/* Aktionen */}
       {live.phase === 'guessing' ? (
         <div className={cn('space-y-2', isMaster && 'md:grid md:grid-cols-2 md:gap-3 md:space-y-0')}>
-          <Button
+          <Button data-host-control
             size="lg"
             variant="secondary"
             onClick={() => send({ type: 'AC_REVEAL_HINT' })}
@@ -2187,7 +2422,7 @@ function AroundCornerRoomView({
               ? `Hinweis aufdecken (${remainingHints} übrig)`
               : 'Keine Hinweise mehr'}
           </Button>
-          <Button
+          <Button data-host-control
             size="lg"
             variant="primary"
             onClick={() => send({ type: 'AC_REVEAL_SOLUTION' })}
@@ -2198,7 +2433,7 @@ function AroundCornerRoomView({
           </Button>
         </div>
       ) : (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'AC_NEXT' })}
@@ -2237,7 +2472,7 @@ function FlashRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
 
   const question = live.activeQuestion
   const myPlayer = playerId
@@ -2404,7 +2639,7 @@ function FlashRoomView({
                 {answer === null || answer === undefined ? (
                   <span
                     className={cn(
-                      'text-white/40',
+                      'text-white/60',
                       isMaster ? 'text-lg' : 'text-xs',
                     )}
                   >
@@ -2446,7 +2681,7 @@ function FlashRoomView({
 
       {/* Footer: Aktion */}
       {live.phase === 'answering' ? (
-        <Button
+        <Button data-host-control
           size="lg"
           variant={allTeamsAnswered ? 'primary' : 'secondary'}
           onClick={() => send({ type: 'FLASH_REVEAL' })}
@@ -2456,7 +2691,7 @@ function FlashRoomView({
           {revealLabel(countMissing(state.round.teams.map((t) => t.id), live.teamAnswers))}
         </Button>
       ) : (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'FLASH_NEXT' })}
@@ -2534,7 +2769,7 @@ function LadderRoomView({
   send: (a: GameAction) => void
 }) {
   const { holding, shownScores } = useHeldReveal(live.phase === 'revealed', live.scores)
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const question = live.activeQuestion
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
@@ -2551,7 +2786,7 @@ function LadderRoomView({
     return (
       <Card className="space-y-2 p-6 text-center">
         <div className="text-lg text-white/80">Keine Fragen im Katalog.</div>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'FINISH_MODE' })}
@@ -2695,7 +2930,7 @@ function LadderRoomView({
 
       {/* Footer */}
       {live.phase === 'answering' ? (
-        <Button
+        <Button data-host-control
           size="lg"
           variant={allAnswered ? 'primary' : 'secondary'}
           onClick={() => send({ type: 'LADDER_REVEAL' })}
@@ -2705,14 +2940,14 @@ function LadderRoomView({
           {revealLabel(countMissing(playingIds, live.teamAnswers))}
         </Button>
       ) : (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'LADDER_NEXT' })}
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {live.currentIndex + 1 >= live.totalQuestions ? 'Runde beenden' : 'Nächste Stufe'}
+          {live.currentIndex + 1 >= live.totalQuestions ? 'Modus beenden' : 'Nächste Stufe'}
         </Button>
       )}
     </div>
@@ -2819,7 +3054,7 @@ function SprinterRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
   const activeTeam = state.round.teams.find((t) => t.id === live.activeTeamId)
@@ -2880,14 +3115,14 @@ function SprinterRoomView({
             ))}
           </div>
         </Card>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'SPRINTER_START_NEXT_TEAM' })}
           disabled={!canDispatch || !isHost}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {nextTeam ? `${nextTeam.name} startet` : 'Runde beenden'}
+          {nextTeam ? `${nextTeam.name} startet` : 'Modus beenden'}
         </Button>
       </div>
     )
@@ -2981,7 +3216,7 @@ function SprinterRoomView({
               ))}
           </div>
           {(isMaster || isHost || isMyTeam) && (
-            <Button
+            <Button data-host-control
               size="md"
               variant="ghost"
               onClick={() => send({ type: 'SPRINTER_REBOUND_PASS' })}
@@ -3032,7 +3267,7 @@ function SprinterRoomView({
           Weiter / Skip
         </Button>
         {isMaster && (
-          <Button
+          <Button data-host-control
             size="lg"
             variant="ghost"
             onClick={() => send({ type: 'SPRINTER_TIME_UP' })}
@@ -3094,7 +3329,7 @@ function EliminationRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
   const activePlayer = state.round.players.find((p) => p.id === live.activePlayerId)
@@ -3113,7 +3348,7 @@ function EliminationRoomView({
             Elimination
           </div>
           <div className={cn('font-bold text-white', isMaster ? 'text-4xl' : 'text-2xl')}>
-            {winner ? `${winner.name} gewinnt!` : 'Runde beendet'}
+            {winner ? `${winner.name} gewinnt!` : 'Modus beendet'}
           </div>
           <div className={cn('space-y-1', isMaster ? 'text-base' : 'text-sm')}>
             {state.round.teams.map((team) => (
@@ -3127,7 +3362,7 @@ function EliminationRoomView({
             ))}
           </div>
         </Card>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'FINISH_MODE' })}
@@ -3273,7 +3508,7 @@ function EliminationRoomView({
       )}
 
       {live.phase === 'revealed' && (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'ELIM_NEXT' })}
@@ -3304,7 +3539,7 @@ function BoardRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
   const cellPickerTeam = live.cellPickerTeamId
@@ -3467,7 +3702,7 @@ function BoardRoomView({
                   ))}
               </div>
               {isHost && (
-                <Button variant="secondary" onClick={() => send({ type: 'BOARD_STEAL_PASS' })} disabled={!canDispatch} className="w-full">
+                <Button data-host-control variant="secondary" onClick={() => send({ type: 'BOARD_STEAL_PASS' })} disabled={!canDispatch} className="w-full">
                   Niemand stiehlt — auflösen
                 </Button>
               )}
@@ -3498,7 +3733,7 @@ function BoardRoomView({
                 canClick={false}
                 isMaster={isMaster}
               />
-              <Button
+              <Button data-host-control
                 size="lg"
                 variant="primary"
                 onClick={() => send({ type: 'BOARD_NEXT' })}
@@ -3506,7 +3741,7 @@ function BoardRoomView({
                 className={cn('w-full', isMaster && 'h-16 text-lg')}
               >
                 {live.playedCells.length + 1 >= live.boardTopics.length * live.cellValues.length
-                  ? 'Runde beenden'
+                  ? 'Modus beenden'
                   : 'Nächste Zelle'}
               </Button>
             </>
@@ -3556,7 +3791,7 @@ function BoardRow({
                   ? 'border-white/5 bg-white/[0.02] text-white/20'
                   : canPick
                     ? 'border-mode-board/40 bg-mode-board/[0.08] text-mode-board hover:border-mode-board/70 hover:bg-mode-board/15'
-                    : 'border-white/10 bg-white/[0.03] text-white/50',
+                    : 'border-white/10 bg-white/[0.03] text-white/60',
             )}
           >
             {isPlayed ? '×' : value}
@@ -3584,7 +3819,7 @@ function DuelRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
   const buzzingTeam = live.buzzingTeamId
@@ -3798,7 +4033,7 @@ function DuelRoomView({
                 canClick={false}
                 isMaster={isMaster}
               />
-              <Button
+              <Button data-host-control
                 size="lg"
                 variant="primary"
                 onClick={() => send({ type: 'DUEL_NEXT' })}
@@ -3832,7 +4067,7 @@ function ExpertsRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
   const activePlayer = state.round.players.find((p) => p.id === live.activePlayerId)
@@ -3854,7 +4089,7 @@ function ExpertsRoomView({
     return (
       <Card className="space-y-2 p-6 text-center">
         <div className="text-lg text-white/80">Keine spielbaren Fachrunden.</div>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'FINISH_MODE' })}
@@ -3892,7 +4127,7 @@ function ExpertsRoomView({
             Jedes Team bekommt {live.questionsPerTeam ?? live.questionsPerPlayer} Fragen, egal wie groß es ist — im Team wechselt ihr euch ab.
           </div>
           {isHost && (
-            <Button
+            <Button data-host-control
               variant={live.homeGame ? 'primary' : 'secondary'}
               size="md"
               className="mt-3"
@@ -3962,14 +4197,14 @@ function ExpertsRoomView({
             )
           })}
         </div>
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           onClick={() => send({ type: 'EXPERTS_START_ROUND' })}
           disabled={!canDispatch || !isHost || !allChosen}
           className={cn('w-full', isMaster && 'h-16 text-lg')}
         >
-          {!allChosen ? 'Warte auf alle Fachgebiete' : isHost ? 'Runde starten' : 'Host startet die Runde …'}
+          {!allChosen ? 'Warte auf alle Fachgebiete' : isHost ? 'Fachrunde starten' : 'Der Host startet die Fachrunde …'}
         </Button>
       </div>
     )
@@ -4077,7 +4312,7 @@ function ExpertsRoomView({
           >
             {isMyTurn ? 'Lies die Frage — dann Antworten aufdecken' : `${activePlayer?.name ?? 'Experte'} liest die Frage`}
           </div>
-          <Button
+          <Button data-host-control
             size="lg"
             variant="primary"
             onClick={() => send({ type: 'EXPERTS_SHOW_OPTIONS' })}
@@ -4161,7 +4396,7 @@ function ExpertsRoomView({
             isMaster={isMaster}
             highlightMyPick={live.primaryRenderedIndex ?? undefined}
           />
-          <Button
+          <Button data-host-control
             size="lg"
             variant="primary"
             onClick={() => send({ type: 'EXPERTS_NEXT' })}
@@ -4170,7 +4405,7 @@ function ExpertsRoomView({
           >
             {live.currentIndex + 1 >=
             (live.teamOrder ? live.teamOrder.length * (live.questionsPerTeam ?? live.questionsPerPlayer) : live.playerOrder.length * live.questionsPerPlayer)
-              ? 'Runde beenden'
+              ? 'Modus beenden'
               : 'Nächste Frage'}
           </Button>
         </>
@@ -4321,7 +4556,7 @@ function HumRoomView({
     const id = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(id)
   }, [live.phase])
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const teams = state.round.teams
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
@@ -4330,7 +4565,7 @@ function HumRoomView({
     return (
       <Card className="space-y-3 p-6 text-center">
         <div className="text-white/80">Keine Songs im Katalog.</div>
-        <Button variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
+        <Button data-host-control variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
           Modus überspringen
         </Button>
       </Card>
@@ -4387,10 +4622,10 @@ function HumRoomView({
           <ShowTimer seconds={left} critical={left <= 10} stage={isMaster} label="Zeit" />
           {(iHum || isHost) && (
             <div className="grid grid-cols-2 gap-2">
-              <Button size="lg" variant="primary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_GUESSED' })}>
+              <Button data-host-control size="lg" variant="primary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_GUESSED' })}>
                 Erraten ✓
               </Button>
-              <Button size="lg" variant="secondary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_FAIL' })}>
+              <Button data-host-control size="lg" variant="secondary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_FAIL' })}>
                 Nicht erraten
               </Button>
             </div>
@@ -4409,11 +4644,11 @@ function HumRoomView({
               {teams
                 .filter((t) => t.id !== live.activeTeamId)
                 .map((t) => (
-                  <Button key={t.id} size="lg" variant="primary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_STEAL', teamId: t.id })}>
+                  <Button data-host-control key={t.id} size="lg" variant="primary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_STEAL', teamId: t.id })}>
                     {t.name} hat’s erraten (+{HUM_STEAL_POINTS})
                   </Button>
                 ))}
-              <Button size="lg" variant="secondary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_STEAL', teamId: null })}>
+              <Button data-host-control size="lg" variant="secondary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_STEAL', teamId: null })}>
                 Niemand
               </Button>
             </div>
@@ -4438,8 +4673,8 @@ function HumRoomView({
       )}
 
       {(isHost || isMaster) && live.phase === 'revealed' && (
-        <Button size="lg" variant="primary" className={cn('w-full', isMaster && 'h-16 text-lg')} disabled={!canDispatch} onClick={() => send({ type: 'HUM_NEXT' })}>
-          {live.currentIndex + 1 >= live.totalTurns ? 'Runde beenden' : 'Nächster Song'}
+        <Button data-host-control size="lg" variant="primary" className={cn('w-full', isMaster && 'h-16 text-lg')} disabled={!canDispatch} onClick={() => send({ type: 'HUM_NEXT' })}>
+          {live.currentIndex + 1 >= live.totalTurns ? 'Modus beenden' : 'Nächster Song'}
         </Button>
       )}
     </div>
@@ -4469,7 +4704,7 @@ function YearRoomView({
   useEffect(() => {
     if (serverGuess !== null && serverGuess !== undefined) setDraft(serverGuess)
   }, [serverGuess, live.currentIndex])
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const teams = state.round.teams
   const isMaster = !myPlayer
   const song = live.song
@@ -4477,7 +4712,7 @@ function YearRoomView({
     return (
       <Card className="space-y-3 p-6 text-center">
         <div className="text-white/80">Keine Songs im Katalog.</div>
-        <Button variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
+        <Button data-host-control variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
           Modus überspringen
         </Button>
       </Card>
@@ -4576,8 +4811,8 @@ function YearRoomView({
       {!revealed && <ShowStatus stage={isMaster}>{`${placed} / ${teams.length} Teams haben getippt`}</ShowStatus>}
 
       {(isHost || isMaster) && (
-        <Button size="lg" variant="primary" className={cn('w-full', isMaster && 'h-16 text-lg')} disabled={!canDispatch} onClick={() => send({ type: revealed ? 'YEAR_NEXT' : 'YEAR_REVEAL' })}>
-          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : 'Nächster Song'}
+        <Button data-host-control size="lg" variant="primary" className={cn('w-full', isMaster && 'h-16 text-lg')} disabled={!canDispatch} onClick={() => send({ type: revealed ? 'YEAR_NEXT' : 'YEAR_REVEAL' })}>
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Modus beenden' : 'Nächster Song'}
         </Button>
       )}
     </div>
@@ -4614,7 +4849,7 @@ function GeoRoomView({
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const teams = state.round.teams
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
@@ -4624,7 +4859,7 @@ function GeoRoomView({
     return (
       <Card className="space-y-3 p-6 text-center">
         <div className="text-white/80">Keine Orte im Katalog.</div>
-        <Button variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
+        <Button data-host-control variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
           Modus überspringen
         </Button>
       </Card>
@@ -4658,7 +4893,7 @@ function GeoRoomView({
             {live.variants ? `Weltkarte · ${WORLD_MAP_LABEL[live.variant]}` : GEO_TITLE[live.variant]}
           </div>
           <div className={cn('mt-1 font-mono text-white', isMaster ? 'text-2xl' : 'text-sm')}>
-            {live.variants ? 'Runde' : 'Ort'} {live.currentIndex + 1} / {live.totalRounds}
+            {live.variants ? 'Frage' : 'Ort'} {live.currentIndex + 1} / {live.totalRounds}
           </div>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
@@ -4709,7 +4944,7 @@ function GeoRoomView({
       </ShowStatus>
 
       {(isHost || isMaster) && live.variant === 'hints' && !revealed && live.revealedHints < (place.hints?.length ?? 0) && (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="secondary"
           className={cn('w-full', isMaster && 'h-16 text-lg')}
@@ -4721,14 +4956,14 @@ function GeoRoomView({
       )}
 
       {(isHost || isMaster) && (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           className={cn('w-full', isMaster && 'h-16 text-lg')}
           disabled={!canDispatch}
           onClick={() => send({ type: revealed ? 'GEO_NEXT' : 'GEO_REVEAL' })}
         >
-          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Runde beenden' : live.variants ? 'Nächste Runde' : 'Nächster Ort'}
+          {!revealed ? revealLabel(teams.length - placed) : live.currentIndex + 1 >= live.totalRounds ? 'Modus beenden' : live.variants ? 'Nächste Frage' : 'Nächster Ort'}
         </Button>
       )}
     </div>
@@ -4766,7 +5001,7 @@ function PictureRoomView({
     const id = window.setInterval(() => setNow(Date.now()), 200)
     return () => window.clearInterval(id)
   }, [live.phase, live.startedAt])
-  if (!state.round) return <LoadingCard label="Lade Runde …" />
+  if (!state.round) return <LoadingCard label="Lade Spiel …" />
   const myPlayer = playerId ? state.round.players.find((p) => p.id === playerId) : null
   const isMaster = !myPlayer
   const myTeamId = myPlayer?.teamId ?? null
@@ -4775,7 +5010,7 @@ function PictureRoomView({
     return (
       <Card className="space-y-3 p-6 text-center">
         <div className="text-white/80">Keine Bilder im Katalog.</div>
-        <Button variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
+        <Button data-host-control variant="primary" onClick={() => send({ type: 'FINISH_MODE' })} disabled={!canDispatch || !isHost} className="w-full">
           Modus überspringen
         </Button>
       </Card>
@@ -4863,7 +5098,7 @@ function PictureRoomView({
       </ShowStatus>
 
       {(isHost || isMaster) && (
-        <Button
+        <Button data-host-control
           size="lg"
           variant="primary"
           className={cn('w-full', isMaster && 'h-16 text-lg')}
@@ -4873,7 +5108,7 @@ function PictureRoomView({
           {live.phase === 'answering'
             ? revealLabel(state.round.teams.length - answered)
             : live.currentIndex + 1 >= live.totalQuestions
-              ? 'Runde beenden'
+              ? 'Modus beenden'
               : 'Nächstes Bild'}
         </Button>
       )}
@@ -4960,7 +5195,7 @@ function TeamAnswersPanel({
             >
               <span className={cn('rounded-full', isMaster ? 'h-3 w-3' : 'h-2 w-2')} style={{ background: getTeamColorHex(team.color) }} />
               <span className="flex-1 text-white/85">{team.name}</span>
-              <span className={cn('font-mono font-bold', isMaster ? 'text-lg' : 'text-xs', ans ? 'text-white' : 'text-white/40')}>
+              <span className={cn('font-mono font-bold', isMaster ? 'text-lg' : 'text-xs', ans ? 'text-white' : 'text-white/60')}>
                 {ans ?? '…'}
               </span>
             </div>
@@ -5012,7 +5247,7 @@ function PlayingPhaseView({
         </details>
       </Card>
 
-      <Button
+      <Button data-host-control
         size="lg"
         variant="secondary"
         onClick={() => send({ type: 'FINISH_MODE' })}
@@ -5039,7 +5274,7 @@ function ResultBreakdown({ state }: { state: GameState }) {
   const finale = finaleModeIndex(round.gameModes)
   return (
     <div className="space-y-1.5 border-t border-white/10 pt-3 text-xs text-ink-muted" data-testid="result-breakdown">
-      <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em]">
+      <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em]">
         <span className="flex-1">Modus · Platzierungspunkte</span>
         {round.teams.map((t) => (
           <span key={t.id} className="w-12 text-right" title={t.name}>
@@ -5058,12 +5293,12 @@ function ResultBreakdown({ state }: { state: GameState }) {
               {r.tiebreak ? 'Stechen: ' : `${i + 1}. `}
               {mode?.name ?? r.gameModeId}
               {!r.tiebreak && i === finale && <span className="ml-1.5 font-semibold text-amber-200">Finale ×2</span>}
-              {unscored && <span className="ml-1.5 text-white/45">ohne Wertung</span>}
+              {unscored && <span className="ml-1.5 text-white/70">ohne Wertung</span>}
             </span>
             {round.teams.map((t) => {
               const pts = awards[t.id] ?? 0
               return (
-                <span key={t.id} className={cn('w-12 text-right font-mono', pts > 0 ? 'font-bold text-white' : 'text-white/35')}>
+                <span key={t.id} className={cn('w-12 text-right font-mono', pts > 0 ? 'font-bold text-white' : 'text-white/60')}>
                   {unscored ? '–' : `+${pts}`}
                 </span>
               )
@@ -5078,11 +5313,14 @@ function ResultBreakdown({ state }: { state: GameState }) {
 function ScoreboardPhaseView({
   state,
   isHost,
+  stage = false,
   canDispatch,
   send,
 }: {
   state: GameState
   isHost: boolean
+  /** TV-Bühne: Sieger füllt den Bildschirm, Endstand groß, Host-Knöpfe nur für den Host. */
+  stage?: boolean
   canDispatch: boolean
   send: (a: GameAction) => void
 }) {
@@ -5094,8 +5332,8 @@ function ScoreboardPhaseView({
     : []
   return (
     <div className="space-y-3">
-      <Card className="p-6">
-        <WinnerHero winner={winner} players={state.round?.players ?? []} />
+      <Card className={cn('p-6', stage && 'flex min-h-[78vh] items-center justify-center')} data-testid="winner-card">
+        <WinnerHero winner={winner} players={state.round?.players ?? []} stage={stage} />
       </Card>
       <Card className="space-y-3 p-4">
         <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">
@@ -5129,9 +5367,9 @@ function ScoreboardPhaseView({
       </Card>
 
       {isHost ? (
-        <div className="space-y-2">
+        <div className="space-y-2" data-host-control>
           <div className="flex gap-2">
-            <Button
+            <Button data-host-control
               variant="primary"
               leading={<RefreshCw className="h-4 w-4" />}
               onClick={() => send({ type: 'RESTART_MATCH' })}
@@ -5140,7 +5378,7 @@ function ScoreboardPhaseView({
             >
               Nochmal — gleiche Modi
             </Button>
-            <Button
+            <Button data-host-control
               variant="secondary"
               onClick={() => send({ type: 'BACK_TO_SETUP' })}
               disabled={!canDispatch}
@@ -5157,7 +5395,7 @@ function ScoreboardPhaseView({
         </div>
       ) : (
         <Card className="p-3 text-center text-xs text-ink-muted">
-          Warte auf den Host — er entscheidet, ob eine neue Runde startet.
+          Der Host entscheidet, ob es weitergeht.
         </Card>
       )}
     </div>

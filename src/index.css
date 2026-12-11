@@ -14,9 +14,12 @@
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
-  /* Fokus-Ring passend zur Marke – nutzt Cyan als Interaktions-Signal (siehe PDF). */
+  /* Fokus-Ring passend zur Marke – nutzt Cyan als Interaktions-Signal (siehe PDF).
+     Als `outline` statt `ring`: Ein Ring ist ein box-shadow und verschwindet unter
+     Inline-Glows (Team-Karten, Buzzer); die Outline bleibt auf jedem Element sichtbar. */
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-cyan ring-offset-2 ring-offset-navy-900;
+    outline: 3px solid theme('colors.brand.cyan');
+    outline-offset: 3px;
   }
   ::selection {
     background: rgba(124, 92, 255, 0.35);
@@ -192,5 +195,60 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .neon-magenta { animation: none; }
+  }
+}
+
+/* ---------- TV als Bühne (Welle 3) ------------------------------------------
+   `.stage-audience` sitzt auf dem Bühnen-Gerät während Spiel und Endstand.
+   1. Host-Bedienung (`data-host-control`) ist fürs Publikum unsichtbar und
+      erscheint erst bei Mausbewegung, Tippen oder H (`.stage-controls-visible`).
+   2. Kleine Schriftstufen werden quer durch den Raum lesbar hochgezogen
+      (Fragen/Antworten/Scores ≥ 28 px, Meta ≥ 20 px). Elemente mit eigener
+      md:/lg:-Größe behalten diese. */
+.stage-audience:not(.stage-controls-visible) [data-host-control] {
+  display: none !important;
+}
+.stage-audience .text-xs:not([class*="md:text-"]):not([class*="lg:text-"]),
+.stage-audience .text-\[11px\],
+.stage-audience .text-\[10px\] {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+.stage-audience .text-sm:not([class*="md:text-"]):not([class*="lg:text-"]),
+.stage-audience .text-\[15px\] {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+}
+.stage-audience .text-base:not([class*="md:text-"]):not([class*="lg:text-"]) {
+  font-size: 1.875rem;
+  line-height: 2.375rem;
+}
+.stage-audience .text-lg:not([class*="md:text-"]):not([class*="lg:text-"]) {
+  font-size: 2rem;
+  line-height: 2.5rem;
+}
+.stage-audience .text-xl:not([class*="md:text-"]):not([class*="lg:text-"]) {
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+}
+.stage-audience .w-12 {
+  width: 4.5rem;
+}
+
+/* Bewegung reduzieren: Einflug-, Puls- und Hüpf-Animationen aus. Konfetti,
+   Splash und Reaktionen prüfen `prefers-reduced-motion` schon selbst. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-titleIn,
+  .animate-pulse,
+  .animate-bounce,
+  .animate-ping,
+  .animate-toast-slide-in {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

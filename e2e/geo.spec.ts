@@ -38,10 +38,10 @@ async function onlyMode(host: Page, modeName: string) {
 test('Weltkarte mit drei Geräten: Mix-Runden, Lösung erst bei der Auflösung', async ({ browser }) => {
   const code = 'E2EA'
   const host = await phone(browser, 'Host', code, 'host')
-  await expect(host.getByRole('button', { name: 'Runde starten' })).toBeVisible()
+  await expect(host.getByRole('button', { name: 'Spiel starten' })).toBeVisible()
   const ana = await phone(browser, 'Ana', code, 'player')
   const ben = await phone(browser, 'Ben', code, 'player')
-  await expect(host.getByText('3 im Raum')).toBeVisible()
+  await expect(host.getByText('3 Spieler:innen im Raum')).toBeVisible()
 
   // Teams wählen: Host + Ana → Team 1, Ben → Team 2.
   await host.getByRole('button', { name: 'Beitreten' }).nth(0).click()
@@ -54,7 +54,7 @@ test('Weltkarte mit drei Geräten: Mix-Runden, Lösung erst bei der Auflösung',
     await expectNoOverflow(p, `Lobby ${n}`)
   }
   await host.screenshot({ path: `${ART}/01-lobby-host.png`, fullPage: true })
-  await host.getByRole('button', { name: 'Runde starten' }).click()
+  await host.getByRole('button', { name: 'Spiel starten' }).click()
 
   // Nach dem Countdown erscheint die Karte auf allen Geräten.
   const map = (p: Page) => p.getByRole('img', { name: /Weltkarte/ })
@@ -82,8 +82,8 @@ test('Weltkarte mit drei Geräten: Mix-Runden, Lösung erst bei der Auflösung',
   }
   await ben.screenshot({ path: `${ART}/03-aufloesung-ben.png`, fullPage: true })
 
-  await host.getByRole('button', { name: 'Nächste Runde' }).click()
-  await expect(ana.getByText(/Runde 2 \/ 8/)).toBeVisible()
+  await host.getByRole('button', { name: 'Nächste Frage' }).click()
+  await expect(ana.getByText(/Frage 2 \/ 8/)).toBeVisible()
   // Runde 2 ist ein historisches Ereignis.
   await expect(ana.getByTestId('geo-title')).toHaveText('Weltkarte · Ereignis')
 })
@@ -91,13 +91,13 @@ test('Weltkarte mit drei Geräten: Mix-Runden, Lösung erst bei der Auflösung',
 test('Heißer Draht: Hinweise aufdecken, Faktor sinkt', async ({ browser }) => {
   const code = 'E2EB'
   const host = await phone(browser, 'Host', code, 'host')
-  await expect(host.getByRole('button', { name: 'Runde starten' })).toBeVisible()
+  await expect(host.getByRole('button', { name: 'Spiel starten' })).toBeVisible()
   const ana = await phone(browser, 'Ana', code, 'player')
-  await expect(host.getByText('2 im Raum')).toBeVisible()
+  await expect(host.getByText('2 Spieler:innen im Raum')).toBeVisible()
   await host.getByRole('button', { name: 'Beitreten' }).nth(0).click()
   await ana.getByRole('button', { name: 'Beitreten' }).nth(1).click()
   await onlyMode(host, 'Heißer Draht')
-  await host.getByRole('button', { name: 'Runde starten' }).click()
+  await host.getByRole('button', { name: 'Spiel starten' }).click()
   await ana.waitForTimeout(3500)
 
   await expect(ana.getByText(/Jetzt setzen = ×2 Punkte/)).toBeVisible()
