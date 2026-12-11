@@ -62,6 +62,11 @@ export interface RoomRecord {
   hostPlayerId?: string | null
   /** Gruppen-ID des Host-Geräts (Fragen-Historie über Abende). */
   groupId?: string | null
+  /**
+   * Geheimer Kopplungs-Schlüssel für die Host-Fernbedienung (Handy). Nur
+   * serverseitig und im `JOINED` des Host-Geräts — nie im State.
+   */
+  hostRemoteKey?: string | null
   updatedAt: string
   expiresAt: number
 }
@@ -106,6 +111,8 @@ export interface SessionRecord {
    * `false` = Host spielt mit auf seinem Gerät. Für `player` immer `false`.
    */
   stageOnly: boolean
+  /** Gekoppelte Host-Fernbedienung (Rolle `host`, kein Team, keine Bühne). */
+  remote?: boolean
   playerName: string
   connectedAt: string
   expiresAt: number

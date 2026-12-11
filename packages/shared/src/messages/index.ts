@@ -52,6 +52,13 @@ export interface JoinRoomMessage {
    * wiederholen. Nur beim Host relevant, sonst ignoriert.
    */
   groupId?: string
+  /**
+   * Host-Fernbedienung (Welle 3): geheimer Kopplungs-Schlüssel, den nur das
+   * Host-Gerät im `JOINED` bekommt. Ein Handy mit passendem Schlüssel joint als
+   * zweites Host-Gerät ohne Team (Steuerung, keine Bühne). Falscher Schlüssel =
+   * `FORBIDDEN`, kein stiller Beitritt als Spieler.
+   */
+  remoteKey?: string
 }
 
 /**
@@ -122,6 +129,13 @@ export interface JoinedMessage {
   role: 'player' | 'host'
   /** Vom Server bestätigter effektiver Bühnen-Modus. */
   stageOnly: boolean
+  /** `true` = diese Verbindung ist eine gekoppelte Host-Fernbedienung. */
+  remote?: boolean
+  /**
+   * Kopplungs-Schlüssel für die Host-Fernbedienung. Geht ausschließlich an das
+   * Host-Gerät (nie in den State, nie an Spieler oder Fernbedienungen).
+   */
+  hostRemoteKey?: string
   state: GameState
 }
 
@@ -184,7 +198,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
     const msg = parsed as { type?: unknown }
     switch (msg.type) {
-      case 'JOIN_ROOM':
+      case 'JOIN_ROOM': {
+        const key = (parsed as { remoteKey?: unknown }).remoteKey
+        if (key !== undefined && (typeof key !== 'string' || key.length > 128)) return null
+        return parsed as ClientMessage
+      }
       case 'DISPATCH':
       case 'LEAVE_ROOM':
       case 'PING':
