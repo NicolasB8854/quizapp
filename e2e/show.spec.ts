@@ -60,7 +60,7 @@ test('Auflösung: erst Team-Tipps mit Spannung, dann Lösung; Emoji fliegt auf a
   await options(ana).first().click()
   await options(ben).nth(1).click()
   await expect(host.getByText(/Antwort [A-D]|eingeloggt/).first()).toBeVisible()
-  await host.getByRole('button', { name: /^Auflösen/ }).click()
+  await host.getByRole('button', { name: /^Auflösen/ }).first().click()
 
   // Spannungs-Pause: Team-Tipps (Namens-Pills) sichtbar, Lösung noch nicht.
   await expect(ben.locator('button[data-status] [title]').first()).toBeVisible()
