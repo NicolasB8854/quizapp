@@ -203,11 +203,16 @@ describe('Multi-Device-Abend (simuliert)', () => {
     }
     const geo = (code: string) => stateOf(code).live as any
 
-    for (const [mode, variant] of [['geoguess', 'place'], ['geo-hints', 'hints'], ['geo-shape', 'shape'], ['geo-history', 'history']] as const) {
+    for (const [mode, variant] of [['world-map', 'place'], ['geo-hints', 'hints']] as const) {
       it(`${mode}: Nadeln, Team-Bindung, Auflösung, Weiter`, async () => {
         const { code, t1, t2 } = await startGeo(mode)
         expect(geo(code).variant).toBe(variant)
         const target = geo(code).place
+        // Lösung erst mit der Auflösung: Spieler-Geräte bekommen keine Koordinaten/Fakten.
+        const seen = (c: string) => (last(c) as any).state.live.place
+        expect(seen('ana').fact).toBe('')
+        expect(seen('ana').lat).toBe(0)
+        expect(seen('host').fact).toBe(target.fact)
         // Ana setzt für ihr Team (erlaubt) und versucht es fürs Gegnerteam (verboten).
         await send('ana', { type: 'DISPATCH', action: { type: 'GEO_SET_PIN', teamId: t1, lat: target.lat, lon: target.lon } })
         await send('ana', { type: 'DISPATCH', action: { type: 'GEO_SET_PIN', teamId: t2, lat: 0, lon: 0 } })

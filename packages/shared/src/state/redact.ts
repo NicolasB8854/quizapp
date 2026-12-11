@@ -6,10 +6,16 @@
  * ersetzt, der nur noch „eingeloggt" bedeutet. Bühne/Master ohne Team sieht
  * gar keine Tipps, bis aufgelöst ist.
  *
+ * Welle 2: Auch die Lösungen (richtige Option, Ort-Koordinaten, Songjahr,
+ * Summ-Duell-Titel, ungeöffnete Hinweise) bekommen Spieler-Geräte erst mit der
+ * Auflösung. Das Host-Gerät (Bühne oder mitspielender Host) behält sie, weil es
+ * mündliche Antworten bewertet und die Show steuert.
+ *
  * Der echte State bleibt auf dem Server; der Client wendet keinen Reducer an,
  * deshalb ist der Platzhalter für die Wertung ohne Bedeutung.
  */
 import type { GameState, LiveGame } from './reducer'
+import type { MultipleChoiceQuestion } from '../types/question'
 
 /** Platzhalter für einen fremden Tipp (Blitzrunde: Wahr/Falsch). */
 export const HIDDEN_FLASH_ANSWER = true
@@ -31,6 +37,87 @@ function hideOthers<T>(
       value === null || value === undefined || teamId === myTeamId ? value : placeholder,
     ]),
   )
+}
+
+/** Platzhalter für eine verdeckte richtige Option. */
+export const HIDDEN_CORRECT_INDEX = -1
+
+function stripMc(q: MultipleChoiceQuestion | null): MultipleChoiceQuestion | null {
+  if (!q) return q
+  return { ...q, correctIndex: HIDDEN_CORRECT_INDEX, explanation: undefined, gmNote: undefined }
+}
+
+function hideMc<T extends { activeQuestion: MultipleChoiceQuestion | null; correctRenderedIndex: number }>(live: T): T {
+  return { ...live, activeQuestion: stripMc(live.activeQuestion), correctRenderedIndex: HIDDEN_CORRECT_INDEX }
+}
+
+/** Lösungen ausblenden, solange die Frage nicht aufgelöst ist (nur Spieler-Geräte). */
+function hideSolutions(live: LiveGame, viewerPlayerId: string | null, myTeamId: string | null): LiveGame {
+  switch (live.kind) {
+    case 'category-duel':
+      return live.phase === 'revealed' ? live : hideMc(live)
+    case 'player-spotlight':
+      return live.phase === 'primary' || live.phase === 'steal' ? hideMc(live) : live
+    case 'sprinter': {
+      // Zielmarke verdeckt: fremde Punkte (außer dem sprintenden Team) erst nach dem Modus.
+      const scores = Object.fromEntries(
+        Object.entries(live.scores).map(([id, v]) => [id, id === myTeamId || id === live.activeTeamId ? v : 0]),
+      )
+      return { ...hideMc(live), scores }
+    }
+    case 'points-ladder':
+    case 'blindguess':
+      return live.phase === 'answering' ? hideMc(live) : live
+    case 'elimination':
+      return live.phase === 'answering' ? hideMc(live) : live
+    case 'category-board':
+    case 'duel-1v1':
+      return live.phase === 'revealed' || !live.activeQuestion ? live : hideMc(live)
+    case 'experts':
+      return live.phase === 'question-shown' || live.phase === 'primary' || live.phase === 'steal-answer'
+        ? hideMc(live)
+        : live
+    case 'flash': {
+      if (live.phase !== 'answering' || !live.activeQuestion) return live
+      const { correctAnswer: _hidden, ...rest } = live.activeQuestion
+      void _hidden
+      return { ...live, activeQuestion: { ...rest, explanation: undefined } as typeof live.activeQuestion }
+    }
+    case 'around-corner': {
+      if (live.phase !== 'guessing' || !live.activeQuestion) return live
+      const q = live.activeQuestion
+      return {
+        ...live,
+        activeQuestion: { ...q, solution: '', explanation: undefined, hints: q.hints.slice(0, live.revealedHints) },
+      }
+    }
+    case 'geoguess': {
+      if (live.phase !== 'answering' || !live.place) return live
+      const p = live.place
+      return {
+        ...live,
+        place: {
+          ...p,
+          lat: 0,
+          lon: 0,
+          fact: '',
+          country: '',
+          // Beim Ortsnamen ist der Name die Aufgabe, sonst die Lösung.
+          name: live.variant === 'place' ? p.name : '',
+          hints: p.hints?.slice(0, live.revealedHints),
+        },
+      }
+    }
+    case 'song-year':
+      return live.phase === 'answering' && live.song ? { ...live, song: { ...live.song, year: 0, fact: '' } } : live
+    case 'hum-duel': {
+      // Den Titel sieht nur, wer summt (und der Host).
+      if (live.phase === 'revealed' || !live.song || live.hummerId === viewerPlayerId) return live
+      return { ...live, song: { ...live.song, title: '', artist: '', fact: '', year: 0 } }
+    }
+    default:
+      return live
+  }
 }
 
 function redactLive(live: LiveGame, myTeamId: string | null): LiveGame {
@@ -55,14 +142,25 @@ function redactLive(live: LiveGame, myTeamId: string | null): LiveGame {
   }
 }
 
+export interface RedactOptions {
+  /** Rolle der Session. `host` behält die Lösungen; fehlt sie, gilt `player`. */
+  role?: 'host' | 'player'
+}
+
 /**
  * Liefert den State so, wie ihn das Gerät von `viewerPlayerId` sehen darf.
  * `viewerPlayerId` ohne Roster-Eintrag (Bühne) bzw. ohne Team sieht keine Tipps.
+ * Spieler-Geräte sehen außerdem keine Lösungen vor der Auflösung.
  */
-export function redactStateForViewer(state: GameState, viewerPlayerId: string | null): GameState {
+export function redactStateForViewer(
+  state: GameState,
+  viewerPlayerId: string | null,
+  opts: RedactOptions = {},
+): GameState {
   if (!state.live) return state
   const me = viewerPlayerId ? state.round?.players.find((p) => p.id === viewerPlayerId) : null
   const myTeamId = me?.teamId ?? null
-  const live = redactLive(state.live, myTeamId)
+  let live = redactLive(state.live, myTeamId)
+  if (opts.role !== 'host') live = hideSolutions(live, viewerPlayerId, myTeamId)
   return live === state.live ? state : { ...state, live }
 }
