@@ -4317,6 +4317,7 @@ function GeoRoomView({
         distances={distances}
         onPick={canPick ? (p) => myTeamId && send({ type: 'GEO_SET_PIN', teamId: myTeamId, lat: p.lat, lon: p.lon }) : undefined}
         aspect={isMaster ? 2 : 4 / 3}
+        resetKey={`${state.currentModeIndex}:${live.currentIndex}`}
       />
 
       {revealed && (

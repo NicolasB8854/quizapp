@@ -28,6 +28,11 @@ interface Props {
   onPick?: (p: LatLon) => void
   /** Seitenverhältnis Breite/Höhe. */
   aspect?: number
+  /**
+   * Wechselt pro neuer Frage (z. B. Ort-Index). Ohne Ziel springt die Karte dann
+   * auf die Weltansicht zurück — sonst bleibt der Zoom der letzten Auflösung stehen.
+   */
+  resetKey?: string | number
   className?: string
 }
 
@@ -78,7 +83,7 @@ function labelPos(m: { x: number; y: number }, t: { x: number; y: number } | nul
   return { x: m.x + ux * off, y: m.y + uy * off + (uy > 0.35 ? 10 * k : uy < -0.35 ? 0 : 4 * k), textAnchor }
 }
 
-export function WorldMap({ pins, target, distances, onPick, aspect = 4 / 3, className }: Props) {
+export function WorldMap({ pins, target, distances, onPick, aspect = 4 / 3, resetKey, className }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [vb, setVb] = useState<ViewBox>(() => (target ? fitVb([target, ...pins], aspect) : initialVb(aspect)))
   const [pxWidth, setPxWidth] = useState(400)
@@ -93,13 +98,18 @@ export function WorldMap({ pins, target, distances, onPick, aspect = 4 / 3, clas
     return () => ro.disconnect()
   }, [])
 
-  // Bei der Auflösung auf Ziel + Nadeln zoomen.
+  // Bei der Auflösung auf Ziel + Nadeln zoomen; bei einer neuen Frage zurück
+  // auf die Weltansicht.
   const targetKey = target ? `${target.lat},${target.lon}` : ''
+  const firstRender = useRef(true)
   useEffect(() => {
-    if (!target) return
-    setVb(fitVb([target, ...pins], aspect))
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    setVb(target ? fitVb([target, ...pins], aspect) : initialVb(aspect))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey, aspect])
+  }, [targetKey, resetKey, aspect])
 
   const k = vb.w / Math.max(1, pxWidth) // SVG-Einheiten pro Bildschirmpixel
   const h = vb.w / aspect
