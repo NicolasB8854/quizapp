@@ -174,7 +174,7 @@ export function ModeTransitionSplash({
         />
       ) : (
         <div key="intro" className="relative max-w-3xl px-6 text-center animate-titleIn">
-          <div className="text-xs md:text-sm uppercase tracking-[0.32em] text-white/40">
+          <div className="text-xs md:text-sm uppercase tracking-[0.32em] text-white/60">
             {isTiebreak ? 'Stechen' : `Modus ${modeIndex + 1} / ${totalModes}`}
           </div>
           <div
@@ -250,7 +250,7 @@ function StandingsBoard({
 
   return (
     <div className="relative w-full max-w-xl px-6 text-center animate-titleIn">
-      <div className="text-xs md:text-sm uppercase tracking-[0.32em] text-white/40">
+      <div className="text-xs md:text-sm uppercase tracking-[0.32em] text-white/60">
         {isTiebreak ? 'Nach dem letzten Modus' : `Nach Modus ${modeIndex} / ${totalModes}`}
       </div>
       <div className="mt-2 font-display text-4xl md:text-6xl font-extrabold text-white">
@@ -286,7 +286,7 @@ function StandingsBoard({
                 boxShadow: shuffled && isWinner ? `0 0 36px -4px ${t.colorHex}` : `0 0 16px -8px ${t.colorHex}`,
               }}
             >
-              <span className="w-7 font-display text-2xl font-black text-white/50 tabular-nums">{rank + 1}</span>
+              <span className="w-7 font-display text-2xl font-black text-white/60 tabular-nums">{rank + 1}</span>
               <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: t.colorHex }} />
               <span className="flex-1 truncate text-lg md:text-2xl font-semibold text-white">
                 {t.name}

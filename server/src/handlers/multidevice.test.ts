@@ -186,6 +186,48 @@ describe('Multi-Device-Abend (simuliert)', () => {
     expect(s.round!.players.map((p) => p.name).sort()).toEqual(['Ana', 'Ben', 'Host'])
   })
 
+  describe('Host-Fernbedienung (Welle 3)', () => {
+    const joined = (c: string) => (inbox.get(c) ?? []).find((m) => m.type === 'JOINED') as any
+
+    it('nur das Host-Gerät bekommt den Kopplungs-Schlüssel, nie im State', async () => {
+      const code = await setupNight()
+      const key = joined('host').hostRemoteKey
+      expect(typeof key).toBe('string')
+      expect(key.length).toBeGreaterThanOrEqual(24)
+      expect(joined('ana').hostRemoteKey).toBeUndefined()
+      expect(joined('ben').hostRemoteKey).toBeUndefined()
+      expect(JSON.stringify(stateOf(code))).not.toContain(key)
+      // Schlüssel bleibt über Folge-Aktionen erhalten (putRoom ersetzt den ganzen Record).
+      await send('host', { type: 'DISPATCH', action: { type: 'SET_ROUND_MODES', modes: ['flash'] } })
+      expect(rooms.get(code).hostRemoteKey).toBe(key)
+    })
+
+    it('mit richtigem Schlüssel: Host-Rechte ohne Team, steuert die Show', async () => {
+      const code = await setupNight()
+      const key = joined('host').hostRemoteKey
+      await send('remote', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Host-Handy', role: 'host', remoteKey: key })
+      expect(joined('remote')).toMatchObject({ role: 'host', remote: true, stageOnly: true })
+      expect(joined('remote').hostRemoteKey).toBeUndefined()
+      expect(stateOf(code).round!.players.map((p) => p.name)).not.toContain('Host-Handy')
+      expect(rooms.get(code).hostPlayerId).toBe(sessions.get('host').playerId)
+      await send('remote', { type: 'DISPATCH', action: { type: 'SET_ROUND_MODES', modes: ['flash'] } })
+      expect(errors('remote')).toHaveLength(0)
+      expect(stateOf(code).round!.gameModes).toEqual(['flash'])
+    })
+
+    it('falscher oder fehlender Schlüssel: abgelehnt, kein Beitritt', async () => {
+      const code = await setupNight()
+      await send('evil', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Evil', role: 'host', remoteKey: 'falsch' })
+      expect(errors('evil').at(-1)).toMatchObject({ code: 'FORBIDDEN' })
+      expect(sessions.has('evil')).toBe(false)
+      await send('evil', { type: 'DISPATCH', action: { type: 'FLASH_REVEAL' } })
+      expect(errors('evil').at(-1)).toMatchObject({ code: 'NOT_IN_ROOM' })
+      await send('evil2', { type: 'JOIN_ROOM', roomCode: 'NOPE', playerName: 'Evil', role: 'host', remoteKey: 'x' })
+      expect(errors('evil2').at(-1)).toMatchObject({ code: 'ROOM_NOT_FOUND' })
+      expect(rooms.has('NOPE')).toBe(false)
+    })
+  })
+
   describe('Geo-Modi über echte Geräte', () => {
     /** Host + Ana (Team 1) + Ben (Team 2), Modus starten. */
     async function startGeo(mode: string) {

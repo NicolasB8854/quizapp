@@ -1,6 +1,5 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { loadBundledCatalog } from '@quizapp/shared'
 import App from './App'
 // Fonts selbst gehostet (kein Google-Request, kein Render-Blocking, DSGVO).
 import '@fontsource-variable/inter/wght.css'
@@ -13,8 +12,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-// Fragenkatalog im Leerlauf vorladen: Start-Seite rendert ohne ihn, aber bis
-// zur Solo-Runde oder Lobby liegt er meist schon im Cache.
-const prefetch = () => void loadBundledCatalog().catch(() => undefined)
-if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch, { timeout: 3000 })
-else setTimeout(prefetch, 1500)
+// Der Fragenkatalog (~1,3 MB) wird NICHT mehr global vorgeladen: Ein Gast,
+// der per QR beitritt, soll nicht auf ihn warten. Vorgeladen wird erst nach
+// dem Beitreten (RoomLobbyPage) bzw. von Seiten, die ihn wirklich brauchen
+// (Solo, Review über `CatalogGate`).

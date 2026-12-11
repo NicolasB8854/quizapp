@@ -17,6 +17,10 @@ export interface Place {
   difficulty: Difficulty
   /** Kurzer Fakt für die Auflösung. */
   fact: string
+  /** Quelle (Wikipedia/Wikidata) für Jahr und Koordinaten. */
+  source?: string
+  /** Von einer KI vorgeschlagen und automatisiert gegen Wikidata geprüft. */
+  aiGenerated?: boolean
 }
 
 export const PLACES: readonly Place[] = raw as Place[]

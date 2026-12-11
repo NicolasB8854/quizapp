@@ -29,6 +29,7 @@ import {
   type ServerMessage,
 } from '@quizapp/shared'
 
+import { randomBytes } from 'node:crypto'
 import { getRoom, getSession, listConnectionsInRoom, putRoom, saveSession } from '../db'
 import { broadcastToRoom, sendToConnection } from '../broadcast'
 
@@ -112,6 +113,19 @@ function mergeAskedIds(existing: string[], additions: readonly string[]): string
   return Array.from(set)
 }
 
+/** Zufälliger Kopplungs-Schlüssel für die Host-Fernbedienung (≥ 122 Bit). */
+function newRemoteKey(): string {
+  return randomBytes(24).toString('base64url')
+}
+
+/** Vergleich in konstanter Zeit (kein Timing-Leck beim Schlüssel-Check). */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
 /** Generiert eine neue Player-ID im gleichen Format wie im Reducer. */
 function newPlayerId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -135,6 +149,11 @@ async function handleJoinRoom(
 
   // Room laden oder neu anlegen (leerer State, leere Historie).
   let room = await getRoom(roomCode)
+  if (!room && msg.remoteKey !== undefined) {
+    // Fernbedienung für einen Raum, den es nicht (mehr) gibt: nichts anlegen.
+    await replyError(event, connectionId, 'ROOM_NOT_FOUND', 'Raum existiert nicht mehr')
+    return
+  }
   if (!room) {
     room = await putRoom({
       roomCode,
@@ -146,6 +165,38 @@ async function handleJoinRoom(
   }
 
   const playerId = msg.playerId ?? newPlayerId()
+
+  // Host-Fernbedienung: nur mit gültigem Kopplungs-Schlüssel. Sie bekommt die
+  // Host-Rechte, steht aber in keinem Team und ist keine Bühne. Ein falscher
+  // Schlüssel wird abgelehnt — kein stiller Beitritt als Spieler.
+  if (msg.remoteKey !== undefined) {
+    const expected = room.hostRemoteKey ?? ''
+    if (!expected || !safeEqual(msg.remoteKey, expected)) {
+      await replyError(event, connectionId, 'FORBIDDEN', 'Kopplungs-Link ungültig — am TV neu koppeln')
+      console.log(JSON.stringify({ level: 'warn', msg: 'remote-key-rejected', connectionId, roomCode }))
+      return
+    }
+    await saveSession({
+      connectionId,
+      roomCode,
+      playerId,
+      role: 'host',
+      stageOnly: true,
+      remote: true,
+      playerName: msg.playerName,
+    })
+    await sendToConnection(event, connectionId, {
+      type: 'JOINED',
+      roomCode,
+      playerId,
+      role: 'host',
+      stageOnly: true,
+      remote: true,
+      state: redactStateForViewer(room.state, null, { role: 'host' }),
+    })
+    console.log(JSON.stringify({ level: 'info', msg: 'join-room-remote', connectionId, roomCode, playerId }))
+    return
+  }
 
   // Rolle & Bühnen-Modus finalisieren (Server ist authoritativ):
   //   - Erst-Host wird angenommen; ist bereits ein Host mit anderer playerId
@@ -242,15 +293,25 @@ async function handleJoinRoom(
   }
   if (stateChanged && shouldRegisterAsPlayer) await countMetric('player_joined')
 
-  // Room speichern, wenn State, Host oder Gruppe geändert.
+  // Das Host-Gerät bekommt einen Kopplungs-Schlüssel für die Fernbedienung.
+  const isRoomHost = effectiveRole === 'host' && nextHostPlayerId === playerId
+  let hostRemoteKey = room.hostRemoteKey ?? null
+  let keyChanged = false
+  if (isRoomHost && !hostRemoteKey) {
+    hostRemoteKey = newRemoteKey()
+    keyChanged = true
+  }
+
+  // Room speichern, wenn State, Host, Gruppe oder Schlüssel geändert.
   const hostChanged = (room.hostPlayerId ?? null) !== (nextHostPlayerId ?? null)
-  if (stateChanged || hostChanged || groupChanged) {
+  if (stateChanged || hostChanged || groupChanged || keyChanged) {
     await putRoom({
       roomCode,
       state: currentState,
       askedQuestionIds,
       hostPlayerId: nextHostPlayerId,
       groupId,
+      hostRemoteKey,
     })
   }
 
@@ -270,6 +331,7 @@ async function handleJoinRoom(
     playerId,
     role: effectiveRole,
     stageOnly: effectiveStageOnly,
+    ...(isRoomHost && hostRemoteKey ? { hostRemoteKey } : {}),
     state: redactStateForViewer(currentState, effectiveStageOnly ? null : playerId, { role: effectiveRole }),
   })
 
@@ -365,6 +427,7 @@ async function handleDispatch(
     askedQuestionIds,
     hostPlayerId: room.hostPlayerId ?? null,
     groupId: room.groupId ?? null,
+    hostRemoteKey: room.hostRemoteKey ?? null,
   })
 
   // Fragen-Historie der Gruppe fortschreiben (nur wenn neue Fragen dazukamen).

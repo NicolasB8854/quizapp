@@ -6,6 +6,9 @@ import { getAdminToken } from './adminToken'
 
 const BASE = import.meta.env.VITE_HTTP_URL as string | undefined
 
+/** Ohne Backend-URL gibt es kein „Frage melden“ (ein Klick würde immer scheitern). */
+export const REPORTING_AVAILABLE = !!BASE
+
 export type ReportReason = 'falsch' | 'mehrdeutig' | 'zu-leicht' | 'zu-schwer' | 'tippfehler' | 'sonstiges'
 
 export const REPORT_REASON_LABELS: Record<ReportReason, string> = {

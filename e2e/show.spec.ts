@@ -40,15 +40,15 @@ async function onlyModes(host: Page, modeNames: string[]) {
 
 async function night(browser: Browser, code: string, modes: string[]) {
   const host = await phone(browser, 'Host', code, 'host')
-  await expect(host.getByRole('button', { name: 'Runde starten' })).toBeVisible()
+  await expect(host.getByRole('button', { name: 'Spiel starten' })).toBeVisible()
   const ana = await phone(browser, 'Ana', code, 'player')
   const ben = await phone(browser, 'Ben', code, 'player')
-  await expect(host.getByText('3 im Raum')).toBeVisible()
+  await expect(host.getByText('3 Spieler:innen im Raum')).toBeVisible()
   await host.getByRole('button', { name: 'Beitreten' }).nth(1).click()
   await ana.getByRole('button', { name: 'Beitreten' }).nth(0).click()
   await ben.getByRole('button', { name: 'Beitreten' }).nth(1).click()
   await onlyModes(host, modes)
-  await host.getByRole('button', { name: 'Runde starten' }).click()
+  await host.getByRole('button', { name: 'Spiel starten' }).click()
   await host.waitForTimeout(3500) // Countdown-Splash
   return { host, ana, ben }
 }
@@ -85,7 +85,7 @@ test('Zwischenstand nach dem ersten Modus, Finale-Hinweis bei 3 Modi', async ({ 
   await expect(ana.getByText('Platz 1 = 1 Punkt · Finale (Modus 3) ×2')).toBeVisible()
   // „Welches Jahr?" zügig durchklicken: nur Ana tippt, Host löst auf.
   for (let i = 0; i < 12; i++) {
-    const next = host.getByRole('button', { name: /Nächster Song|Runde beenden/ })
+    const next = host.getByRole('button', { name: /Nächster Song|Modus beenden/ })
     if (await host.getByText('Zwischenstand').isVisible()) break
     if (await host.getByRole('button', { name: 'Auflösen' }).isVisible()) {
       await ana.getByRole('button', { name: '+1', exact: true }).click().catch(() => {})
@@ -182,7 +182,7 @@ test('Themen-Battle: wählen, umwählen, bestätigen; andere Teams dürfen stehl
 
 test('Fertiger Abend: Preset im Director übernimmt die Modi', async ({ browser }) => {
   const host = await phone(browser, 'Host', 'E2EK', 'host')
-  await expect(host.getByRole('button', { name: 'Runde starten' })).toBeVisible()
+  await expect(host.getByRole('button', { name: 'Spiel starten' })).toBeVisible()
   const preset = host.getByRole('radio', { name: /Kurz & knackig/ })
   await preset.click()
   await expect(preset).toHaveAttribute('aria-checked', 'true')

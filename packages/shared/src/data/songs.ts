@@ -14,6 +14,10 @@ export interface Song {
   /** 1 = kennt jeder … 3 = eher Fans. */
   difficulty: 1 | 2 | 3
   fact: string
+  /** Quelle (Wikipedia/Wikidata), gegen die Jahr und Interpret geprüft wurden. */
+  source?: string
+  /** Von einer KI vorgeschlagen und automatisiert gegen Wikidata geprüft. */
+  aiGenerated?: boolean
 }
 
 export const SONGS: readonly Song[] = raw as Song[]

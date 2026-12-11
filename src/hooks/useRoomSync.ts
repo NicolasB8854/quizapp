@@ -47,6 +47,8 @@ export interface UseRoomSyncOptions {
   playerId?: string
   /** Wenn `false`, macht der Hook nichts (praktisch für UI-Vorbedingungen). */
   enabled?: boolean
+  /** Kopplungs-Schlüssel: als Host-Fernbedienung beitreten (Welle 3). */
+  remoteKey?: string
 }
 
 export type RoomSyncStatus =
@@ -69,6 +71,10 @@ export interface UseRoomSyncResult {
   role: 'player' | 'host' | null
   /** Vom Server bestätigter Bühnen-Modus. `null` solange nicht gejoined. */
   stageOnly: boolean | null
+  /** Diese Verbindung ist eine gekoppelte Host-Fernbedienung. */
+  remote: boolean
+  /** Nur am Host-Gerät: Schlüssel für den Kopplungs-Link der Fernbedienung. */
+  hostRemoteKey: string | null
   lastError: string | null
   /**
    * Schickt eine Reducer-Action an den Server. Kein direkter Local-Update:
@@ -104,6 +110,8 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
   const [playerId, setPlayerId] = useState<string | null>(opts.playerId ?? null)
   const [effectiveRole, setEffectiveRole] = useState<'player' | 'host' | null>(null)
   const [effectiveStageOnly, setEffectiveStageOnly] = useState<boolean | null>(null)
+  const [remote, setRemote] = useState(false)
+  const [hostRemoteKey, setHostRemoteKey] = useState<string | null>(null)
   const [lastError, setLastError] = useState<string | null>(null)
   const [reactions, setReactions] = useState<LiveReaction[]>([])
   const lastReactRef = useRef(0)
@@ -114,11 +122,15 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
   const playerNameRef = useRef(opts.playerName)
   const roleRef = useRef(opts.role)
   const stageOnlyRef = useRef(opts.stageOnly ?? false)
+  const remoteKeyRef = useRef(opts.remoteKey)
+  remoteKeyRef.current = opts.remoteKey
   playerNameRef.current = opts.playerName
   roleRef.current = opts.role
   stageOnlyRef.current = opts.stageOnly ?? false
 
   const clientRef = useRef<WSClient | null>(null)
+  const joinedRef = useRef(false)
+  const fatalRef = useRef(false)
 
   useEffect(() => {
     if (!enabled || !opts.wsUrl || !opts.roomCode) {
@@ -140,17 +152,21 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
         role: roleRef.current,
         stageOnly: stageOnlyRef.current,
         ...(playerIdRef.current ? { playerId: playerIdRef.current } : {}),
-        ...(roleRef.current === 'host' ? { groupId: getGroupId() } : {}),
+        ...(roleRef.current === 'host' && !remoteKeyRef.current ? { groupId: getGroupId() } : {}),
+        ...(remoteKeyRef.current ? { remoteKey: remoteKeyRef.current } : {}),
       })
     })
 
     const unsubMessage = client.onMessage((msg: ServerMessage) => {
       switch (msg.type) {
         case 'JOINED':
+          joinedRef.current = true
           playerIdRef.current = msg.playerId
           setPlayerId(msg.playerId)
           setEffectiveRole(msg.role)
           setEffectiveStageOnly(msg.stageOnly)
+          setRemote(msg.remote === true)
+          setHostRemoteKey(msg.hostRemoteKey ?? null)
           setState(msg.state)
           setStatus('joined')
           setLastError(null)
@@ -163,6 +179,14 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
         case 'ERROR':
           // Abgelehnte Einzelaktion (z. B. zwei Teams buzzern gleichzeitig):
           // kurz anzeigen, aber die Verbindung bleibt nutzbar.
+          // Abgelehnter Beitritt (z. B. ungültiger Kopplungs-Link) ist endgültig.
+          if (msg.code === 'FORBIDDEN' && remoteKeyRef.current && !joinedRef.current) {
+            setLastError(msg.message)
+            setStatus('error')
+            fatalRef.current = true
+            client.close()
+            break
+          }
           if (msg.code === 'FORBIDDEN' || msg.code === 'REDUCER_REJECTED') {
             setLastError(msg.message)
             window.setTimeout(() => setLastError((cur) => (cur === msg.message ? null : cur)), 3000)
@@ -187,7 +211,7 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
     const unsubClose = client.onClose(() => {
       // Solange autoReconnect aktiv ist, gehen wir in 'reconnecting'.
       // Der WSClient kümmert sich um den nächsten `open`, wir warten passiv.
-      setStatus('reconnecting')
+      if (!fatalRef.current) setStatus('reconnecting')
     })
 
     const unsubError = client.onError(() => {
@@ -246,6 +270,8 @@ export function useRoomSync(opts: UseRoomSyncOptions): UseRoomSyncResult {
     playerId,
     role: effectiveRole,
     stageOnly: effectiveStageOnly,
+    remote,
+    hostRemoteKey,
     lastError,
     dispatch,
     reactions,

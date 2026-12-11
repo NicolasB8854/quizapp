@@ -24,7 +24,7 @@ export function BrandLogo({ size = 'md', markOnly = false, className }: Props) {
   return (
     <span
       role="img"
-      aria-label="QUIZO"
+      aria-label="Quizo"
       className={cn('inline-flex items-center gap-[0.06em] leading-none', s.text, className)}
     >
       <BrandMark size={s.mark} />

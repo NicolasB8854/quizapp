@@ -107,7 +107,7 @@ export function ModeTile({
       disabled={disabled}
       aria-pressed={selected}
       className={cn(
-        'relative w-full overflow-hidden rounded-2xl border-2 text-left transition-all disabled:opacity-40',
+        'relative w-full overflow-hidden rounded-2xl border-2 text-left transition-all disabled:opacity-40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-cyan/80',
         compact ? 'p-3' : 'p-4',
         selected
           ? 'border-brand-purple bg-brand-purple/15 shadow-[0_0_24px_-8px_rgba(124,92,255,0.8)]'
@@ -163,33 +163,49 @@ export function TeamCard({
 }) {
   const hex = getTeamColorHex(team.color)
   const isMine = members.some((p) => p.id === myPlayerId)
+  const canJoin = !!onJoin && !isMine
   return (
     <div
-      className="space-y-2 rounded-2xl border-2 bg-navy-900/70 p-3"
+      className={cn(
+        'relative space-y-2 rounded-2xl border-2 bg-navy-900/70 p-3',
+        canJoin && 'transition-colors hover:bg-white/[0.04]',
+      )}
       style={{
         borderColor: isMine ? hex : `${hex}55`,
         boxShadow: isMine ? `0 0 28px -8px ${hex}` : undefined,
       }}
+      data-team-card={team.id}
     >
-      <div className="flex items-center gap-2">
-        <span className="h-3 w-3 rounded-full" style={{ background: hex, boxShadow: `0 0 10px ${hex}` }} />
-        <span className="font-display font-bold text-white">{team.name}</span>
-        <span className="text-xs text-ink-muted">· {members.length}</span>
-        {onJoin && !isMine && (
-          <button
-            type="button"
-            onClick={onJoin}
-            disabled={joinDisabled}
-            className="ml-auto rounded-full border px-3 py-1 text-xs font-semibold text-white transition-colors disabled:opacity-40"
-            style={{ borderColor: `${hex}AA`, background: `${hex}22` }}
+      {/* Ganze Karte tippbar (≥ 64 px): unsichtbarer Knopf über der Karte. */}
+      {canJoin && (
+        <button
+          type="button"
+          onClick={onJoin}
+          disabled={joinDisabled}
+          aria-label={`${team.name} beitreten`}
+          className="absolute inset-0 z-10 min-h-[64px] w-full rounded-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/80 disabled:cursor-not-allowed"
+        />
+      )}
+      <div className="flex min-h-[44px] items-center gap-2">
+        <span className="h-4 w-4 flex-shrink-0 rounded-full" style={{ background: hex, boxShadow: `0 0 10px ${hex}` }} />
+        <span className="min-w-0 truncate font-display text-lg font-bold text-white">{team.name}</span>
+        <span className="flex-shrink-0 whitespace-nowrap text-sm text-ink-muted">· {members.length}</span>
+        {canJoin && (
+          <span
+            aria-hidden
+            className={cn(
+              'ml-auto inline-flex min-h-[44px] flex-shrink-0 items-center rounded-full border px-4 text-sm font-semibold text-white',
+              joinDisabled && 'opacity-40',
+            )}
+            style={{ borderColor: `${hex}AA`, background: `${hex}33` }}
           >
             Beitreten
-          </button>
+          </span>
         )}
-        {isMine && <span className="ml-auto text-xs font-semibold" style={{ color: hex }}>Dein Team</span>}
+        {isMine && <span className="ml-auto flex-shrink-0 text-sm font-semibold" style={{ color: hex }}>Dein Team ✓</span>}
       </div>
       {members.length === 0 ? (
-        <p className="text-xs text-ink-muted">Noch niemand.</p>
+        <p className="text-sm text-ink-muted">Noch niemand.</p>
       ) : (
         <ul className="space-y-1.5">
           {members.map((p) => (
@@ -232,7 +248,9 @@ export function PlayerLine({ player, isMe, teamHex }: { player: Player; isMe: bo
 /** Feste Aktionsleiste unten (Daumenbereich, Safe-Area). */
 export function StickyCta({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-30 -mx-4 space-y-1.5 bg-gradient-to-t from-navy-900 via-navy-900/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5 md:-mx-6 md:px-6">
+    <div className="sticky bottom-0 z-30 -mx-4 space-y-1.5 bg-navy-900/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:-mx-6 md:px-6">
+      {/* Weicher Übergang nach oben; der Hinweis selbst steht auf deckendem Grund, damit er nie über Inhalt liegt. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-navy-900/95 to-transparent" />
       {hint && <p className="text-center text-xs text-ink-muted">{hint}</p>}
       {children}
     </div>

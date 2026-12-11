@@ -55695,6 +55695,35 @@
     "explanation": "Die Mangostan hat eine dicke purpurne Schale und weißes, segmentiertes Fruchtfleisch."
   },
   {
+    "id": "q-pic-tapir",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 2,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Tapir",
+      "Ameisenbär",
+      "Wildschwein",
+      "Capybara"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/tapir.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Tapire sind mit Pferden und Nashörnern verwandt – der kurze Rüssel ist eine verlängerte Oberlippe.",
+    "source": "https://commons.wikimedia.org/wiki/File:Brazilian_tapir_zoo.JPG"
+  },
+  {
     "id": "q-pic-narwal",
     "type": "multiple-choice",
     "status": "approved",
@@ -55749,6 +55778,35 @@
     "createdAt": "2026-10-04T19:38:20Z",
     "updatedAt": "2026-10-04T19:38:20Z",
     "explanation": "Quokkas leben fast nur auf Rottnest Island vor Perth und gelten wegen ihres Gesichts als „glücklichstes Tier der Welt“."
+  },
+  {
+    "id": "q-pic-okra",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "alltag-lifestyle",
+    "topic": "essen",
+    "difficulty": 3,
+    "question": "Welches Gemüse ist das?",
+    "options": [
+      "Okra",
+      "Zuckerschote",
+      "Peperoni",
+      "Grüne Bohne"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/okra.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Okra stammt vermutlich aus Afrika; aufgeschnitten zeigt die Schote einen fünfeckigen Querschnitt.",
+    "source": "https://commons.wikimedia.org/wiki/File:Okra_pods_on_Abelmoschus_esculentus_plant_in_Margarita_Island,_Venezuela.jpg"
   },
   {
     "id": "q-pic-physalis",
@@ -55807,6 +55865,35 @@
     "explanation": "Kumquats werden mitsamt der süßen Schale gegessen – das Fruchtfleisch ist dagegen sauer."
   },
   {
+    "id": "q-pic-kohlrabi",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "pflanzen",
+    "difficulty": 2,
+    "question": "Welches Gemüse ist das?",
+    "options": [
+      "Kohlrabi",
+      "Rote Bete",
+      "Steckrübe",
+      "Sellerie"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/kohlrabi.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Kohlrabi ist eine verdickte Sprossachse – international heißt er tatsächlich oft „German turnip“.",
+    "source": "https://commons.wikimedia.org/wiki/File:Brassica_oleracea_var._gongylodes_(kohlrabi).jpg"
+  },
+  {
     "id": "q-pic-rambutan",
     "type": "multiple-choice",
     "status": "approved",
@@ -55833,6 +55920,35 @@
     "createdAt": "2026-10-04T19:38:20Z",
     "updatedAt": "2026-10-04T19:38:20Z",
     "explanation": "Rambutan heißt auf Malaiisch „haarig“ – unter der weichen Stachelschale liegt glasiges, süßes Fruchtfleisch."
+  },
+  {
+    "id": "q-pic-abakus",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "technik",
+    "difficulty": 2,
+    "question": "Was ist das?",
+    "options": [
+      "Abakus",
+      "Rechenschieber",
+      "Zählrahmen-Spielzeug",
+      "Webstuhl"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/abakus.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der Abakus ist eines der ältesten Rechenhilfsmittel; in Japan (Soroban) wird er bis heute gelehrt.",
+    "source": "https://commons.wikimedia.org/wiki/File:Abacus_actually_in_use_at_kimono_shop_in_Otaru.jpg"
   },
   {
     "id": "q-pic-theodolit",
@@ -55891,6 +56007,35 @@
     "explanation": "Beim Seepferdchen trägt das Männchen den Nachwuchs in einer Bruttasche aus."
   },
   {
+    "id": "q-pic-igelfisch",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 3,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Igelfisch",
+      "Kugelfisch",
+      "Seeigel",
+      "Drachenkopf"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/igelfisch.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der Igelfisch pumpt sich bei Gefahr mit Wasser auf und stellt dabei seine Stacheln auf.",
+    "source": "https://commons.wikimedia.org/wiki/File:Diodon_hystrix_smiling.jpg"
+  },
+  {
     "id": "q-pic-ginkgo",
     "type": "multiple-choice",
     "status": "approved",
@@ -55917,6 +56062,35 @@
     "createdAt": "2026-10-04T19:38:20Z",
     "updatedAt": "2026-10-04T19:38:20Z",
     "explanation": "Der Ginkgo ist ein lebendes Fossil; seine fächerförmigen Blätter färben sich im Herbst leuchtend gelb."
+  },
+  {
+    "id": "q-pic-venusfliegenfalle",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "pflanzen",
+    "difficulty": 3,
+    "question": "Welche Pflanze ist das?",
+    "options": [
+      "Venusfliegenfalle",
+      "Sonnentau",
+      "Kannenpflanze",
+      "Aloe"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/venusfliegenfalle.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die Venusfliegenfalle schnappt zu, wenn ein Insekt innerhalb von etwa 20 Sekunden zweimal ihre Fühlborsten berührt.",
+    "source": "https://commons.wikimedia.org/wiki/File:Venus_flytrap_in_pot.jpg"
   },
   {
     "id": "q-pic-fennek",
@@ -56029,6 +56203,35 @@
     "createdAt": "2026-10-04T19:38:20Z",
     "updatedAt": "2026-10-04T19:38:20Z",
     "explanation": "Nur das Kugelgürteltier kann sich ganz zu einer Kugel zusammenrollen."
+  },
+  {
+    "id": "q-pic-sternfrucht",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "alltag-lifestyle",
+    "topic": "essen",
+    "difficulty": 3,
+    "question": "Welche Frucht ist das?",
+    "options": [
+      "Karambole",
+      "Kiwano",
+      "Pomelo",
+      "Quitte"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/sternfrucht.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die Karambole heißt auch Sternfrucht, weil ihre Scheiben fünfzackige Sterne bilden.",
+    "source": "https://commons.wikimedia.org/wiki/File:Star_fruit_(Averrhoa_carambola).jpg"
   },
   {
     "id": "q-pic-kiwano",
@@ -56197,5 +56400,962 @@
     "createdAt": "2026-10-04T19:38:20Z",
     "updatedAt": "2026-10-04T19:38:20Z",
     "explanation": "Emil Berliner meldete das Grammophon 1887 zum Patent an – mit flachen Schallplatten statt Walzen."
+  },
+  {
+    "id": "q-pic-stimmgabel",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "technik",
+    "difficulty": 4,
+    "question": "Was ist das?",
+    "options": [
+      "Stimmgabel",
+      "Zirkel",
+      "Pinzette",
+      "Schraubenschlüssel"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/stimmgabel.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Eine Stimmgabel schwingt meist mit 440 Hertz – dem Kammerton a.",
+    "source": "https://commons.wikimedia.org/wiki/File:Tuning_forks_-_Various_frequencies.jpg"
+  },
+  {
+    "id": "q-pic-sitar",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "popkultur",
+    "topic": "musik",
+    "difficulty": 3,
+    "question": "Welches Instrument ist das?",
+    "options": [
+      "Sitar",
+      "Laute",
+      "Banjo",
+      "Oud"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/sitar.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die Sitar hat neben den Spielsaiten viele Resonanzsaiten; durch Ravi Shankar und die Beatles wurde sie im Westen bekannt.",
+    "source": "https://commons.wikimedia.org/wiki/File:Sitar3.jpg"
+  },
+  {
+    "id": "q-pic-drehleier",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "popkultur",
+    "topic": "musik",
+    "difficulty": 5,
+    "question": "Welches Instrument ist das?",
+    "options": [
+      "Drehleier",
+      "Nyckelharpa",
+      "Hackbrett",
+      "Viola da Gamba"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/drehleier.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Bei der Drehleier streicht ein mit einer Kurbel gedrehtes Holzrad die Saiten – gespielt wird sie über Tasten.",
+    "source": "https://commons.wikimedia.org/wiki/File:Hurdy-Gurdy_MET_MI19.jpg"
+  },
+  {
+    "id": "q-pic-nautilus",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 4,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Nautilus",
+      "Ammonit",
+      "Tintenfisch",
+      "Weinbergschnecke"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/nautilus.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der Nautilus gilt als „lebendes Fossil“: seine Bauweise hat sich seit rund 500 Millionen Jahren kaum verändert.",
+    "source": "https://commons.wikimedia.org/wiki/File:Nautilus-JB-01.jpg"
+  },
+  {
+    "id": "q-pic-schuhschnabel",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 4,
+    "question": "Welcher Vogel ist das?",
+    "options": [
+      "Schuhschnabel",
+      "Marabu",
+      "Pelikan",
+      "Graureiher"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/schuhschnabel.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der Schuhschnabel lebt in ostafrikanischen Sümpfen und kann stundenlang regungslos auf Lungenfische lauern.",
+    "source": "https://commons.wikimedia.org/wiki/File:Schuhschnabel_(Balaeniceps_rex).jpg"
+  },
+  {
+    "id": "q-pic-rechenschieber",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "technik",
+    "difficulty": 4,
+    "question": "Was ist das?",
+    "options": [
+      "Rechenschieber",
+      "Lineal",
+      "Messschieber",
+      "Planimeter"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/rechenschieber.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Mit Rechenschiebern wurde noch die Mondlandung berechnet – bis der Taschenrechner sie in den 1970ern verdrängte.",
+    "source": "https://commons.wikimedia.org/wiki/File:Slide_rule_scales_front.jpg"
+  },
+  {
+    "id": "q-pic-astrolabium",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "technik",
+    "difficulty": 5,
+    "question": "Was ist das?",
+    "options": [
+      "Astrolabium",
+      "Sextant",
+      "Armillarsphäre",
+      "Kompass"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/astrolabium.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Das Astrolabium diente schon in der Antike zur Bestimmung von Sternpositionen und Uhrzeit.",
+    "source": "https://commons.wikimedia.org/wiki/File:Andalusian_astrolabe_420_AH_(rete).jpg"
+  },
+  {
+    "id": "q-pic-axolotl",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 3,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Axolotl",
+      "Olm",
+      "Molch",
+      "Salamander"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/axolotl.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der Axolotl kann verlorene Gliedmaßen und sogar Teile des Herzens nachwachsen lassen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Axolotl_Ambystoma_mexicanum_Aquarium_Li%C3%A8ge_30012016_3.jpg"
+  },
+  {
+    "id": "q-pic-sextant",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "geografie",
+    "difficulty": 5,
+    "question": "Was ist das?",
+    "options": [
+      "Sextant",
+      "Astrolabium",
+      "Kompass",
+      "Theodolit"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/sextant.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Mit dem Sextanten misst man den Winkel eines Gestirns über dem Horizont, um die Position auf See zu bestimmen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Navigation_sextant_in_Museum_of_the_World_Ocean_-_p8.jpg"
+  },
+  {
+    "id": "q-pic-didgeridoo",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "popkultur",
+    "topic": "musik",
+    "difficulty": 4,
+    "question": "Welches Instrument ist das?",
+    "options": [
+      "Didgeridoo",
+      "Alphorn",
+      "Fujara",
+      "Shakuhachi"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/didgeridoo.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Das Didgeridoo der Aborigines entsteht aus von Termiten ausgehöhlten Eukalyptusstämmen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Australiandidgeridoos.jpg"
+  },
+  {
+    "id": "q-pic-romanesco",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "pflanzen",
+    "difficulty": 4,
+    "question": "Welches Gemüse ist das?",
+    "options": [
+      "Romanesco",
+      "Brokkoli",
+      "Blumenkohl",
+      "Wirsing"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/romanesco.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die Röschen des Romanesco bilden eine Fraktalstruktur entlang von Fibonacci-Spiralen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Fractal_Broccoli.jpg"
+  },
+  {
+    "id": "q-pic-geige",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "popkultur",
+    "topic": "musik",
+    "difficulty": 2,
+    "question": "Welches Instrument ist das?",
+    "options": [
+      "Geige",
+      "Gitarre",
+      "Cello",
+      "Mandoline"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/geige.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die Geige ist das kleinste und höchste Instrument der Streicherfamilie.",
+    "source": "https://commons.wikimedia.org/wiki/File:Violin_(139307167).jpeg"
+  },
+  {
+    "id": "q-pic-rotes-panda",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 3,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Kleiner Panda",
+      "Waschbär",
+      "Rotfuchs",
+      "Marder"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/rotes-panda.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der Kleine Panda ist nicht mit dem Großen Panda verwandt, sondern bildet eine eigene Familie.",
+    "source": "https://commons.wikimedia.org/wiki/File:Ailurus_fulgens_-_Syracuse_Zoo.jpg"
+  },
+  {
+    "id": "q-pic-pfeilgiftfrosch",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 3,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Pfeilgiftfrosch",
+      "Laubfrosch",
+      "Unke",
+      "Feuersalamander"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/pfeilgiftfrosch.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die knalligen Farben warnen Fressfeinde: Manche Arten tragen genug Gift für zehn Menschen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Dendrobates_leucomelas_332126273.jpg"
+  },
+  {
+    "id": "q-pic-baobab",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "pflanzen",
+    "difficulty": 4,
+    "question": "Welcher Baum ist das?",
+    "options": [
+      "Affenbrotbaum",
+      "Mammutbaum",
+      "Drachenbaum",
+      "Feigenbaum"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/baobab.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Baobabs speichern in ihrem Stamm bis zu 120.000 Liter Wasser.",
+    "source": "https://commons.wikimedia.org/wiki/File:Le_grand_baobab_Adansonia_digitata_04.jpg"
+  },
+  {
+    "id": "q-pic-tukan",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 2,
+    "question": "Welcher Vogel ist das?",
+    "options": [
+      "Tukan",
+      "Papagei",
+      "Nashornvogel",
+      "Pelikan"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/tukan.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Der riesige Schnabel des Tukans ist leicht und hilft ihm, Wärme abzugeben.",
+    "source": "https://commons.wikimedia.org/wiki/File:Toco_toucan_Parque_das_Aves_2.jpg"
+  },
+  {
+    "id": "q-pic-seeotter",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 3,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Seeotter",
+      "Seehund",
+      "Biber",
+      "Fischotter"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/seeotter.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Seeotter halten sich beim Schlafen an den Pfoten, damit sie nicht abtreiben.",
+    "source": "https://commons.wikimedia.org/wiki/File:Southern_sea_otter_animal_enhydra_lutris_or_enhydra_lutris_nereis.jpg"
+  },
+  {
+    "id": "q-pic-durian",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "alltag-lifestyle",
+    "topic": "essen",
+    "difficulty": 4,
+    "question": "Welche Frucht ist das?",
+    "options": [
+      "Durian",
+      "Jackfrucht",
+      "Brotfrucht",
+      "Kiwano"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/durian.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Wegen ihres Geruchs ist die Durian in vielen Hotels und Bahnen Südostasiens verboten.",
+    "source": "https://commons.wikimedia.org/wiki/File:Durian_fruit_opened_PJ_DSC_0802.jpg"
+  },
+  {
+    "id": "q-pic-bandoneon",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "popkultur",
+    "topic": "musik",
+    "difficulty": 5,
+    "question": "Welches Instrument ist das?",
+    "options": [
+      "Bandoneon",
+      "Akkordeon",
+      "Harmonium",
+      "Concertina"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/bandoneon.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Das Bandoneon wurde in Deutschland erfunden und wurde in Argentinien zum Herz des Tangos.",
+    "source": "https://commons.wikimedia.org/wiki/File:Bandoneon_Alfred_Arnold_center.jpg"
+  },
+  {
+    "id": "q-pic-hackbrett",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "popkultur",
+    "topic": "musik",
+    "difficulty": 5,
+    "question": "Welches Instrument ist das?",
+    "options": [
+      "Hackbrett",
+      "Zither",
+      "Cembalo",
+      "Kantele"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/hackbrett.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Beim Hackbrett werden die Saiten mit kleinen Klöppeln angeschlagen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Hammered_dulcimer.JPG"
+  },
+  {
+    "id": "q-pic-ananas",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "alltag-lifestyle",
+    "topic": "essen",
+    "difficulty": 1,
+    "question": "Welche Frucht ist das?",
+    "options": [
+      "Ananas",
+      "Mango",
+      "Papaya",
+      "Kokosnuss"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/ananas.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Ananas wachsen nicht am Baum, sondern aus einer bodennahen Staude.",
+    "source": "https://commons.wikimedia.org/wiki/File:Pineapple_fruit_2.jpg"
+  },
+  {
+    "id": "q-pic-flamingo",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 1,
+    "question": "Welcher Vogel ist das?",
+    "options": [
+      "Flamingo",
+      "Storch",
+      "Kranich",
+      "Graureiher"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/flamingo.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die rosa Farbe stammt aus Farbstoffen in der Nahrung, etwa aus kleinen Krebstieren und Algen.",
+    "source": "https://commons.wikimedia.org/wiki/File:American_flamingo_in_Gal%C3%A1pagos_(Phoenicopterus_ruber).jpg"
+  },
+  {
+    "id": "q-pic-koala",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 1,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Koala",
+      "Wombat",
+      "Faultier",
+      "Opossum"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/koala.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Koalas fressen fast nur Eukalyptusblätter und schlafen den größten Teil des Tages.",
+    "source": "https://commons.wikimedia.org/wiki/File:Koala_bear_in_a_tree.jpg"
+  },
+  {
+    "id": "q-pic-igel",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 1,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Igel",
+      "Stachelschwein",
+      "Ameisenigel",
+      "Maulwurf"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/igel.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Ein erwachsener Igel trägt mehrere Tausend Stacheln – umgewandelte Haare.",
+    "source": "https://commons.wikimedia.org/wiki/File:Erinaceus_roumanicus_2020_G2.jpg"
+  },
+  {
+    "id": "q-pic-leuchtturm",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "architektur",
+    "difficulty": 1,
+    "question": "Was ist das?",
+    "options": [
+      "Leuchtturm",
+      "Wasserturm",
+      "Kirchturm",
+      "Funkturm"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/leuchtturm.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Jeder Leuchtturm hat eine eigene Lichtkennung, an der Seeleute ihn nachts erkennen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Lighthouse_Chania_evening_sun.jpg"
+  },
+  {
+    "id": "q-pic-wassermelone",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "alltag-lifestyle",
+    "topic": "essen",
+    "difficulty": 1,
+    "question": "Welche Frucht ist das?",
+    "options": [
+      "Wassermelone",
+      "Honigmelone",
+      "Kürbis",
+      "Zucchini"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/wassermelone.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Wassermelonen bestehen zu über 90 Prozent aus Wasser.",
+    "source": "https://commons.wikimedia.org/wiki/File:Watermelon_-_Fruit_Bazaar_-_near_Besat_sq_-_Nishapur_12.jpg"
+  },
+  {
+    "id": "q-pic-eichhoernchen",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 1,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Eichhörnchen",
+      "Streifenhörnchen",
+      "Siebenschläfer",
+      "Baummarder"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/eichhoernchen.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Eichhörnchen vergraben Vorräte für den Winter und finden längst nicht alle wieder – daraus wachsen neue Bäume.",
+    "source": "https://commons.wikimedia.org/wiki/File:Sciurus_vulgaris_183919328.jpg"
+  },
+  {
+    "id": "q-pic-zebra",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 1,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Zebra",
+      "Okapi",
+      "Esel",
+      "Gnu"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/zebra.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Das Streifenmuster ist bei jedem Zebra einzigartig.",
+    "source": "https://commons.wikimedia.org/wiki/File:Zebra_squared_(Unsplash).jpg"
+  },
+  {
+    "id": "q-pic-schildkroete",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "natur",
+    "difficulty": 1,
+    "question": "Welches Tier ist das?",
+    "options": [
+      "Schildkröte",
+      "Leguan",
+      "Gürteltier",
+      "Krokodil"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/schildkroete.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Schildkröten gibt es seit über 200 Millionen Jahren.",
+    "source": "https://commons.wikimedia.org/wiki/File:Testudo_hermanni_boettgeris.jpg"
+  },
+  {
+    "id": "q-pic-kaktus",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "pflanzen",
+    "difficulty": 1,
+    "question": "Welche Pflanze ist das?",
+    "options": [
+      "Kaktus",
+      "Aloe vera",
+      "Agave",
+      "Yucca"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/kaktus.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Kakteen speichern Wasser im dicken Spross; ihre Stacheln sind umgewandelte Blätter.",
+    "source": "https://commons.wikimedia.org/wiki/File:Carnegiea_gigantea_Saguaro_cactus_plant.jpg"
+  },
+  {
+    "id": "q-pic-stethoskop",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "medizin",
+    "difficulty": 1,
+    "question": "Was ist das?",
+    "options": [
+      "Stethoskop",
+      "Blutdruckmessgerät",
+      "Otoskop",
+      "Reflexhammer"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/stethoskop.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Erfunden hat das Stethoskop 1816 der französische Arzt René Laennec.",
+    "source": "https://commons.wikimedia.org/wiki/File:Stethoscope_No.120.JPG"
+  },
+  {
+    "id": "q-pic-kompass",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "technik",
+    "difficulty": 1,
+    "question": "Was ist das?",
+    "options": [
+      "Kompass",
+      "Taschenuhr",
+      "Barometer",
+      "Sextant"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/kompass.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die Kompassnadel richtet sich nach dem Magnetfeld der Erde aus.",
+    "source": "https://commons.wikimedia.org/wiki/File:Plastic-compass.jpg"
+  },
+  {
+    "id": "q-pic-schreibmaschine",
+    "type": "multiple-choice",
+    "status": "approved",
+    "category": "allgemeinbildung",
+    "topic": "technik",
+    "difficulty": 2,
+    "question": "Was ist das?",
+    "options": [
+      "Schreibmaschine",
+      "Registrierkasse",
+      "Fernschreiber",
+      "Rechenmaschine"
+    ],
+    "correctIndex": 0,
+    "image": "/img/pictures/schreibmaschine.jpg",
+    "tags": [
+      "Bilderrätsel"
+    ],
+    "compatibleModes": [
+      "blindguess"
+    ],
+    "timeScope": "timeless",
+    "aiGenerated": true,
+    "createdAt": "2026-12-11T10:25:21Z",
+    "updatedAt": "2026-12-11T10:25:21Z",
+    "explanation": "Die heutige QWERTZ-Tastenanordnung stammt aus der Zeit der Schreibmaschinen.",
+    "source": "https://commons.wikimedia.org/wiki/File:Woodstock_typewriter,_1940s,_daylight.jpg"
   }
 ]

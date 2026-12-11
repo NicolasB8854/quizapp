@@ -66,7 +66,7 @@ export function AnswerOption({ letter, status = 'idle', className, children, ...
         // Padding größer, damit der Antworttext atmet.
         'group w-full text-left rounded-full border-2 transition-all duration-200',
         'flex items-center gap-4 md:gap-5 pl-3 md:pl-4 pr-6 md:pr-8 py-2.5 md:py-3',
-        'disabled:cursor-default',
+        'disabled:cursor-default focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-brand-cyan',
         wrapperByStatus[status],
         className,
       )}

@@ -39,7 +39,7 @@ export default {
         ink: {
           DEFAULT: '#F5F7FF',       // Off White – Primärtext
           muted: '#9AA4BD',         // Muted Blue Grey – Sekundärtext / Meta
-          faint: '#5A6485',
+          faint: '#8B96B5', // ≥ 4,5:1 auf Panel/Card (vorher #5A6485 ≈ 2,6:1)
         },
         // Feedback-Farben (aus PDF: „Cyan/Green Flash" bei richtig, „Red Pulse" bei falsch)
         correct: '#3FD98B',

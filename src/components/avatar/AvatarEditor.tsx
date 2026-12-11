@@ -179,7 +179,7 @@ export function AvatarEditor({ avatar, figure, emojis, onChange }: Props) {
                       aria-pressed={avatar.look![key] === i}
                       onClick={() => setLook({ ...avatar.look!, [key]: i })}
                       className={cn(
-                        'h-9 w-9 rounded-full border-2 transition-transform',
+                        'h-11 w-11 rounded-full border-2 transition-transform',
                         avatar.look![key] === i ? 'scale-110 border-white' : 'border-white/10',
                       )}
                       style={{ background: hex }}

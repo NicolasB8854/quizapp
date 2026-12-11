@@ -34,15 +34,15 @@ async function onlyMode(host: Page, modeName: string) {
 
 async function night(browser: Browser, code: string, mode: string) {
   const host = await phone(browser, 'Host', code, 'host')
-  await expect(host.getByRole('button', { name: 'Runde starten' })).toBeVisible()
+  await expect(host.getByRole('button', { name: 'Spiel starten' })).toBeVisible()
   const ana = await phone(browser, 'Ana', code, 'player')
   const ben = await phone(browser, 'Ben', code, 'player')
-  await expect(host.getByText('3 im Raum')).toBeVisible()
+  await expect(host.getByText('3 Spieler:innen im Raum')).toBeVisible()
   await host.getByRole('button', { name: 'Beitreten' }).nth(1).click()
   await ana.getByRole('button', { name: 'Beitreten' }).nth(0).click()
   await ben.getByRole('button', { name: 'Beitreten' }).nth(1).click()
   await onlyMode(host, mode)
-  await host.getByRole('button', { name: 'Runde starten' }).click()
+  await host.getByRole('button', { name: 'Spiel starten' }).click()
   await host.waitForTimeout(3500) // Countdown-Splash
   return { host, ana, ben }
 }

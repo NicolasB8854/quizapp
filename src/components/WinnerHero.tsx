@@ -22,11 +22,14 @@ export function WinnerHero({
   players,
   subtitle,
   large = false,
+  stage = false,
 }: {
   winner: Team | null
   players: readonly Player[]
   subtitle?: string
   large?: boolean
+  /** TV-Bühne: Teamname ≥ 120 px, große Avatare — lesbar quer durch den Raum. */
+  stage?: boolean
 }) {
   const hex = winner ? getTeamColorHex(winner.color) : null
   const members = winner ? players.filter((p) => p.teamId === winner.id) : []
@@ -38,18 +41,18 @@ export function WinnerHero({
             aria-hidden
             className={cn(
               'animate-titleIn text-amber-300 drop-shadow-[0_0_18px_rgba(252,211,77,0.75)]',
-              large ? 'h-16 w-16 md:h-20 md:w-20' : 'h-12 w-12',
+              stage ? 'h-28 w-28' : large ? 'h-16 w-16 md:h-20 md:w-20' : 'h-12 w-12',
             )}
             fill="currentColor"
           />
         )}
-        <div className={cn('mt-2 eyebrow', !winner && 'text-ink-muted')}>
+        <div className={cn('mt-2 eyebrow', stage && '!text-2xl', !winner && 'text-ink-muted')}>
           {winner ? 'Sieger des Abends' : 'Unentschieden'}
         </div>
         <h2
           className={cn(
             'mt-2 font-display font-bold uppercase leading-[0.9] tracking-tight',
-            large ? 'text-5xl md:text-7xl' : 'text-4xl',
+            stage ? 'text-[clamp(7.5rem,11vw,12rem)]' : large ? 'text-5xl md:text-7xl' : 'text-4xl',
           )}
           style={hex ? { color: hex, textShadow: `0 0 24px ${hex}88` } : undefined}
         >
@@ -57,23 +60,26 @@ export function WinnerHero({
         </h2>
       </div>
       {members.length > 0 && (
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
+        <div className={cn('flex flex-wrap justify-center', stage ? 'mt-8 gap-8' : 'mt-4 gap-3')}>
           {members.map((p) => (
             <div key={p.id} className="flex flex-col items-center gap-1">
               <div className="relative">
                 <Crown
                   aria-hidden
-                  className="absolute -top-3 left-1/2 h-4 w-4 -translate-x-1/2 text-amber-300"
+                  className={cn(
+                    'absolute left-1/2 -translate-x-1/2 text-amber-300',
+                    stage ? '-top-6 h-8 w-8' : '-top-3 h-4 w-4',
+                  )}
                   fill="currentColor"
                 />
-                <AvatarBadge avatar={p.avatar} size="sm" teamHex={hex ?? undefined} name={p.name} />
+                <AvatarBadge avatar={p.avatar} size={stage ? 'xl' : 'sm'} teamHex={hex ?? undefined} name={p.name} />
               </div>
-              <span className="text-xs text-white/80">{p.name || 'Namenlos'}</span>
+              <span className={cn('text-white/85', stage ? 'text-3xl font-semibold' : 'text-xs')}>{p.name || 'Namenlos'}</span>
             </div>
           ))}
         </div>
       )}
-      {subtitle && <p className="mt-3 text-sm text-ink-muted">{subtitle}</p>}
+      {subtitle && <p className={cn('mt-3 text-ink-muted', stage ? 'text-2xl' : 'text-sm')}>{subtitle}</p>}
     </div>
   )
 }

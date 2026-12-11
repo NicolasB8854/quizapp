@@ -61,7 +61,7 @@ export function AdminInsightsPanel({ onSelectQuestion }: { onSelectQuestion?: (i
             onChange={(e) => setToken(e.target.value)}
             autoComplete="off"
             placeholder="aus infra/secrets.auto.tfvars"
-            className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-white placeholder-white/30"
+            className="mt-1 w-full rounded-xl bg-white/10 px-3 py-2 text-white placeholder-white/55"
           />
         </label>
         <Button variant="primary" leading={loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />} onClick={() => void load()}>

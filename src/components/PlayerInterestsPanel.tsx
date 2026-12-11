@@ -30,6 +30,7 @@ import {
 } from '@quizapp/shared'
 import { Card } from './Card'
 import { Button } from './Button'
+import { useCatalogReady } from '@/hooks/useCatalogReady'
 import { cn } from '@/lib/classnames'
 
 const LEVEL_LABEL: Record<SkillLevel, string> = {
@@ -142,28 +143,32 @@ export function PlayerInterestsPanel({
           <div className="mt-0.5 text-lg font-semibold text-white">
             {hasInterests
               ? `${activeCount} ${activeCount === 1 ? 'Interesse' : 'Interessen'} aktiv`
-              : 'Was interessiert dich?'}
+              : 'Was interessiert dich? (optional)'}
           </div>
           <div className="mt-0.5 text-xs text-ink-muted">
-            {hasInterests
-              ? 'Die Fragen orientieren sich an deinem Profil. Klick auf eine Kachel unten zykelt bisschen → gut → nerd → aus.'
-              : 'Such nach einem Thema oder wähle eine Kategorie. Die Fragen passen sich an dich an.'}
+            {collapsed
+              ? 'Optional — du kannst das auch später ergänzen.'
+              : hasInterests
+                ? 'Die Fragen orientieren sich an deinem Profil. Tipp auf eine Kachel: bisschen → gut → nerd → aus.'
+                : 'Such nach einem Thema oder wähle eine Kategorie. Die Fragen passen sich an dich an.'}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          aria-label={collapsed ? 'Panel öffnen' : 'Panel einklappen'}
-          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-white/70 hover:text-white"
+          aria-expanded={!collapsed}
+          className="inline-flex min-h-[44px] flex-shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-sm font-semibold text-white/85 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
         >
+          {collapsed ? (hasInterests ? 'Ändern' : 'Wählen') : 'Später ergänzen'}
           <ChevronDown
-            className={cn('h-4 w-4 transition-transform', collapsed && '-rotate-90')}
+            aria-hidden
+            className={cn('h-4 w-4 transition-transform motion-reduce:transition-none', collapsed && '-rotate-90')}
           />
         </button>
       </div>
 
-      {/* Cross-Topic-Suche: immer sichtbar, auch wenn Rest eingeklappt. */}
-      <InterestSearchInput me={me} send={send} disabled={disabled} />
+      {/* Cross-Topic-Suche: nur aufgeklappt (lädt bei Bedarf den Katalog). */}
+      {!collapsed && <InterestSearchInput me={me} send={send} disabled={disabled} />}
 
       {/* Aktive Interessen als Chips (kompakt, klickbar): immer sichtbar,
           damit der Player sein Profil auf einen Blick sieht. Klick zykelt
@@ -237,14 +242,14 @@ export function PlayerInterestsPanel({
           <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">
             Kategorien direkt wählen
           </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {TOPICS_ALPHABETICAL.map((topic) => {
               const level = interestByTopic.get(topic.id)?.level
               const isActive = !!level
               const tone =
                 level === 2 || level === 3 || level === 5
                   ? LEVEL_TONE[level]
-                  : 'bg-white/[0.04] text-white/50 border-white/10'
+                  : 'bg-white/[0.04] text-white/75 border-white/10'
               const isExpandedTopic = expandedTopic === topic.id
               return (
                 <button
@@ -256,7 +261,7 @@ export function PlayerInterestsPanel({
                     level ? `${topic.label} · ${LEVEL_LABEL[level]}` : topic.label
                   }
                   className={cn(
-                    'flex w-full items-center gap-1 rounded-lg border px-2 py-1.5 text-left text-xs font-medium transition-all disabled:opacity-40',
+                    'flex min-h-[44px] w-full items-center gap-1 rounded-lg border px-2 py-1.5 text-left text-xs font-medium transition-all disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan',
                     tone,
                     isExpandedTopic && 'ring-1 ring-white/30',
                   )}
@@ -304,7 +309,9 @@ function InterestSearchInput({
 }) {
   const [query, setQuery] = useState('')
 
-  const index = useMemo(() => buildInterestSearchIndex(), [])
+  // Katalog-Tags fließen in den Suchindex — neu bauen, sobald der Chunk da ist.
+  const catalogReady = useCatalogReady()
+  const index = useMemo(() => buildInterestSearchIndex(), [catalogReady])
 
   // Set der bereits gewählten Tags (case-insensitive), damit die Suche keine
   // Chips für schon gesetzte Interessen wirft.
@@ -357,7 +364,7 @@ function InterestSearchInput({
     <div className="space-y-2">
       <div className="relative">
         <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+          className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60"
           aria-hidden
         />
         <input
@@ -373,7 +380,7 @@ function InterestSearchInput({
             type="button"
             onClick={() => setQuery('')}
             aria-label="Leeren"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded text-white/50 hover:text-white"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded text-white/60 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -433,10 +440,11 @@ function SubTagEditor({
 }) {
   const [input, setInput] = useState('')
 
+  const catalogReady = useCatalogReady()
   const catalogTags = useMemo(() => {
     const map = getCatalogTagsByTopic()
     return map[topic] ?? []
-  }, [topic])
+  }, [topic, catalogReady])
 
   const suggestions = useMemo(
     () => getInterestSuggestionsForTopic(topic, catalogTags, currentTags),
@@ -471,7 +479,7 @@ function SubTagEditor({
         <button
           type="button"
           onClick={onClose}
-          className="text-white/50 hover:text-white"
+          className="text-white/60 hover:text-white"
           title="Schließen"
         >
           <X className="h-4 w-4" />
@@ -509,7 +517,7 @@ function SubTagEditor({
           }}
           disabled={disabled}
           placeholder="z. B. Basketball, Marvel …"
-          className="flex-1 rounded bg-white/10 px-2 py-1.5 text-sm text-white placeholder-white/30 disabled:opacity-40"
+          className="flex-1 rounded bg-white/10 px-2 py-1.5 text-sm text-white placeholder-white/55 disabled:opacity-40"
           maxLength={40}
         />
         <Button
@@ -526,7 +534,7 @@ function SubTagEditor({
       {/* Vorschläge */}
       {filteredSuggestions.length > 0 && (
         <div>
-          <div className="text-xs uppercase tracking-[0.22em] text-white/50">
+          <div className="text-xs uppercase tracking-[0.22em] text-white/60">
             Vorschläge
           </div>
           <div className="mt-1 flex flex-wrap gap-1">

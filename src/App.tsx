@@ -42,7 +42,8 @@ export default function App() {
           <Route path="/"           element={<HomePage />} />
           <Route path="/review"     element={<CatalogGate><ReviewPage /></CatalogGate>} />
           <Route path="/room"       element={<RoomEntryPage />} />
-          <Route path="/room/:code" element={<CatalogGate><RoomLobbyPage /></CatalogGate>} />
+          {/* Kein CatalogGate: Fragen kommen vom Server, der QR-Join wartet nicht auf den Katalog. */}
+          <Route path="/room/:code" element={<RoomLobbyPage />} />
           <Route path="/room-debug" element={<RoomDebugPage />} />
           <Route path="/solo"       element={<CatalogGate><SoloPage /></CatalogGate>} />
           <Route path="/modi"       element={<ModesPage />} />

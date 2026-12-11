@@ -928,5 +928,230 @@
   "correct": 0,
   "explanation": "Beim Hackbrett werden die Saiten mit kleinen Klöppeln angeschlagen.",
   "prompt": ""
+ },
+ {
+  "slug": "ananas",
+  "topic": "essen",
+  "difficulty": 1,
+  "question": "Welche Frucht ist das?",
+  "options": [
+   "Ananas",
+   "Mango",
+   "Papaya",
+   "Kokosnuss"
+  ],
+  "correct": 0,
+  "explanation": "Ananas wachsen nicht am Baum, sondern aus einer bodennahen Staude.",
+  "prompt": ""
+ },
+ {
+  "slug": "flamingo",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welcher Vogel ist das?",
+  "options": [
+   "Flamingo",
+   "Storch",
+   "Kranich",
+   "Graureiher"
+  ],
+  "correct": 0,
+  "explanation": "Die rosa Farbe stammt aus Farbstoffen in der Nahrung, etwa aus kleinen Krebstieren und Algen.",
+  "prompt": ""
+ },
+ {
+  "slug": "koala",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welches Tier ist das?",
+  "options": [
+   "Koala",
+   "Wombat",
+   "Faultier",
+   "Opossum"
+  ],
+  "correct": 0,
+  "explanation": "Koalas fressen fast nur Eukalyptusblätter und schlafen den größten Teil des Tages.",
+  "prompt": ""
+ },
+ {
+  "slug": "pinguin",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welcher Vogel ist das?",
+  "options": [
+   "Pinguin",
+   "Papageitaucher",
+   "Tordalk",
+   "Kormoran"
+  ],
+  "correct": 0,
+  "explanation": "Pinguine können nicht fliegen, sind aber hervorragende Schwimmer.",
+  "prompt": ""
+ },
+ {
+  "slug": "igel",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welches Tier ist das?",
+  "options": [
+   "Igel",
+   "Stachelschwein",
+   "Ameisenigel",
+   "Maulwurf"
+  ],
+  "correct": 0,
+  "explanation": "Ein erwachsener Igel trägt mehrere Tausend Stacheln – umgewandelte Haare.",
+  "prompt": ""
+ },
+ {
+  "slug": "leuchtturm",
+  "topic": "architektur",
+  "difficulty": 1,
+  "question": "Was ist das?",
+  "options": [
+   "Leuchtturm",
+   "Wasserturm",
+   "Kirchturm",
+   "Funkturm"
+  ],
+  "correct": 0,
+  "explanation": "Jeder Leuchtturm hat eine eigene Lichtkennung, an der Seeleute ihn nachts erkennen.",
+  "prompt": ""
+ },
+ {
+  "slug": "wassermelone",
+  "topic": "essen",
+  "difficulty": 1,
+  "question": "Welche Frucht ist das?",
+  "options": [
+   "Wassermelone",
+   "Honigmelone",
+   "Kürbis",
+   "Zucchini"
+  ],
+  "correct": 0,
+  "explanation": "Wassermelonen bestehen zu über 90 Prozent aus Wasser.",
+  "prompt": ""
+ },
+ {
+  "slug": "eichhoernchen",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welches Tier ist das?",
+  "options": [
+   "Eichhörnchen",
+   "Streifenhörnchen",
+   "Siebenschläfer",
+   "Baummarder"
+  ],
+  "correct": 0,
+  "explanation": "Eichhörnchen vergraben Vorräte für den Winter und finden längst nicht alle wieder – daraus wachsen neue Bäume.",
+  "prompt": ""
+ },
+ {
+  "slug": "zebra",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welches Tier ist das?",
+  "options": [
+   "Zebra",
+   "Okapi",
+   "Esel",
+   "Gnu"
+  ],
+  "correct": 0,
+  "explanation": "Das Streifenmuster ist bei jedem Zebra einzigartig.",
+  "prompt": ""
+ },
+ {
+  "slug": "schildkroete",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welches Tier ist das?",
+  "options": [
+   "Schildkröte",
+   "Leguan",
+   "Gürteltier",
+   "Krokodil"
+  ],
+  "correct": 0,
+  "explanation": "Schildkröten gibt es seit über 200 Millionen Jahren.",
+  "prompt": ""
+ },
+ {
+  "slug": "kaktus",
+  "topic": "pflanzen",
+  "difficulty": 1,
+  "question": "Welche Pflanze ist das?",
+  "options": [
+   "Kaktus",
+   "Aloe vera",
+   "Agave",
+   "Yucca"
+  ],
+  "correct": 0,
+  "explanation": "Kakteen speichern Wasser im dicken Spross; ihre Stacheln sind umgewandelte Blätter.",
+  "prompt": ""
+ },
+ {
+  "slug": "marienkaefer",
+  "topic": "natur",
+  "difficulty": 1,
+  "question": "Welches Insekt ist das?",
+  "options": [
+   "Marienkäfer",
+   "Feuerwanze",
+   "Kartoffelkäfer",
+   "Rosenkäfer"
+  ],
+  "correct": 0,
+  "explanation": "Marienkäfer fressen Blattläuse und gelten deshalb im Garten als Nützlinge.",
+  "prompt": ""
+ },
+ {
+  "slug": "stethoskop",
+  "topic": "medizin",
+  "difficulty": 1,
+  "question": "Was ist das?",
+  "options": [
+   "Stethoskop",
+   "Blutdruckmessgerät",
+   "Otoskop",
+   "Reflexhammer"
+  ],
+  "correct": 0,
+  "explanation": "Erfunden hat das Stethoskop 1816 der französische Arzt René Laennec.",
+  "prompt": ""
+ },
+ {
+  "slug": "kompass",
+  "topic": "technik",
+  "difficulty": 1,
+  "question": "Was ist das?",
+  "options": [
+   "Kompass",
+   "Taschenuhr",
+   "Barometer",
+   "Sextant"
+  ],
+  "correct": 0,
+  "explanation": "Die Kompassnadel richtet sich nach dem Magnetfeld der Erde aus.",
+  "prompt": ""
+ },
+ {
+  "slug": "schreibmaschine",
+  "topic": "technik",
+  "difficulty": 2,
+  "question": "Was ist das?",
+  "options": [
+   "Schreibmaschine",
+   "Registrierkasse",
+   "Fernschreiber",
+   "Rechenmaschine"
+  ],
+  "correct": 0,
+  "explanation": "Die heutige QWERTZ-Tastenanordnung stammt aus der Zeit der Schreibmaschinen.",
+  "prompt": ""
  }
 ]
