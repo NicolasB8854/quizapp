@@ -1,117 +1,76 @@
-# Quizapp
+# Quizo (quizapp)
 
-Modularer Quizabend-Baukasten für Freundes-Runden. Show-Runner-App, mit der man sich einen Abend aus verschiedenen Spielmodi zusammenstellen oder einzelne Modi spontan spielen kann.
+Modularer Quizabend-Baukasten für Freundes-Runden. Ein Gerät (TV/Laptop) ist die Bühne, alle anderen spielen auf dem eigenen Handy. Der Abend setzt sich aus Spielmodi zusammen – von Hand, über fertige Abend-Presets oder den „Quiz Director“, der aus Dauer und Interessen einen Ablauf vorschlägt.
 
-**Status:** Skelett. Konzept-Draft wird gerade mit Freunden abgestimmt. Diese v0.1 hat nur die technische Grundstruktur — noch keine Spielmodi, kein Content.
+**Status:** spielbar. 14 Spielmodi, Multi-Device über WebSocket, Solo-Runde, Profil/Avatar, Fragen-Review.
+
+## Spielmodi
+
+| Modus | Kurz |
+|---|---|
+| Themen-Battle | Team am Zug wählt ein Thema, bestätigt, antwortet; Gegner dürfen stehlen |
+| Klick! | Rätsel mit Hinweisen, die nach und nach aufgedeckt werden |
+| Punktejagd | Themen-Tafel mit Punktwerten, Buzzer und Steal |
+| Fachrunde | Jede:r wählt ein Fachgebiet; optional als „Heimspiel“ mit eigenen Interessen |
+| Elimination | Teams verlieren Leben bei falschen Antworten |
+| Duell 1:1 | Je ein:e Vertreter:in pro Team am Buzzer |
+| Sprinter | 90-Sekunden-Sprint pro Team, Rebound für die anderen |
+| Alles oder Nichts | Leiter: sichern oder riskieren |
+| Blitzrunde | Wahr oder falsch, alle Teams parallel, Tempo-Bonus |
+| Bilderrätsel | Bild wird scharf, je früher richtig, desto mehr Punkte |
+| Weltkarte | Nadel setzen: Orte, Länder-Umrisse und historische Ereignisse gemischt |
+| Heißer Draht | Ort über Hinweise finden, weniger Hinweise = mehr Punkte |
+| Summ-Duell | Eine Person summt einen Song, das eigene Team rät, Gegner dürfen stehlen |
+| Welches Jahr? | Erscheinungsjahr eines Songs schätzen |
+
+Wertung über den Abend: Platzierungspunkte pro Modus, das Finale zählt doppelt, bei Gleichstand an der Spitze gibt es ein Stechen nur unter den punktgleichen Teams.
+
+## Multi-Device
+
+- **Bühne (TV/Laptop):** „Raum eröffnen → Mit Master-Screen“. Die Bühne zeigt QR-Code und Raum-Code, im Spiel Frage, Antworten und Punkte in großer Schrift, ohne Website-Navigation. Vollbild-Knopf oder Taste **F**.
+- **Host-Steuerung ohne TV-Maus:** Auf der Bühne „Host-Handy koppeln“ wählen und den QR mit dem eigenen Handy scannen. Das Handy wird zur Fernbedienung (Auflösen, Weiter, Modi, Teams). Der Kopplungs-Schlüssel steckt nur im URL-Fragment und wird beim Öffnen aus der Adresszeile entfernt; der Server prüft ihn bei jedem Beitritt.
+- **Tastatur an der Bühne:** Leertaste / Enter / → = Auflösen bzw. Weiter, **F** = Vollbild, **H** = Host-Knöpfe einblenden. Im Spiel sind die Host-Knöpfe fürs Publikum verborgen und erscheinen bei Mausbewegung.
+- **Ohne TV:** „Ohne Master-Screen“ – der Host spielt auf dem Handy mit und steuert über die Leiste unten.
+- **Spieler:innen** scannen den QR, wählen ein Team und optional ihre Interessen. Tipps und Lösungen bekommt jedes Gerät erst mit der Auflösung (serverseitig geschwärzt).
+- Verlassen fragt im laufenden Spiel nach; danach geht es mit vorbefülltem Code zurück in den Raum.
 
 ## Stack
 
-- **Frontend:** React 18 + TypeScript
-- **Build:** Vite 5
-- **Styling:** TailwindCSS 3
-- **Fragen-Storage:** aktuell JSON in `src/data/` (Migration zu Amplify GraphQL/DynamoDB geplant für v1)
-- **Deployment:** AWS Amplify Hosting (Build-Config vorhanden, siehe [Deployment](#deployment))
+- **Frontend:** React 18, TypeScript, Vite 5, Tailwind 3 (`src/`)
+- **Shared:** Typen, Reducer, Rechteprüfung, Director, Inhalte (`packages/shared/`)
+- **Backend:** eine Lambda für API Gateway WebSocket (Räume, Spielzustand) und HTTP (Fragen-Editor, Meldungen, Kennzahlen), DynamoDB (`server/`, Terraform in `infra/`)
+- **Hosting:** AWS Amplify Hosting baut `main` automatisch (`amplify.yml`)
 
-## Setup
+## Entwickeln
 
 ```bash
-git clone git@github.com:NicolasB8854/quizapp.git
-cd quizapp
 npm install
-npm run dev
+npm run dev            # http://localhost:5173 (Multi-Device braucht VITE_WS_URL)
 ```
 
-Öffnet http://localhost:5173.
+| Kommando | Zweck |
+|---|---|
+| `npm run typecheck` | TypeScript ohne Emit |
+| `npm test` | Vitest (Frontend, Shared, Server-Handler) |
+| `npm run build` | Production-Build nach `dist/` |
+| `npm run server:typecheck` / `npm run server:build` | Lambda prüfen bzw. bündeln |
+| `npm run e2e` | Playwright: baut den lokalen WS-Server und einen E2E-Build, spielt echte Abende mit mehreren Browser-Kontexten durch, inkl. axe-Barrierefreiheitsprüfung |
+| `npm run lint` | ESLint (noch ohne Config/Abhängigkeit) |
 
-Andere Kommandos:
-- `npm run build` – Production-Build in `dist/`
-- `npm run preview` – Lokaler Preview des Production-Builds
-- `npm run typecheck` – TypeScript-Typprüfung ohne Emit
-- `npm run lint` – ESLint (Config folgt)
+**E2E lokal:** `npm run e2e` startet `server/dist-local/server.cjs` (In-Memory statt DynamoDB) auf `127.0.0.1:8787` und `vite preview` auf `127.0.0.1:4180`. Playwright nutzt das installierte Chrome (`channel: 'chrome'`). Screenshots landen in `e2e/artifacts/` (gitignored).
 
-## Struktur
+**Lokales Multi-Device ohne AWS:** `npm --prefix server run build:local && node server/dist-local/server.cjs 8787`, dann `VITE_WS_URL=ws://127.0.0.1:8787 npm run dev`.
 
-```
-quizapp/
-├── src/
-│   ├── App.tsx                     ← Root-Component
-│   ├── main.tsx                    ← Entry Point
-│   ├── index.css                   ← Tailwind Imports + Base
-│   ├── components/                 ← wiederverwendbare UI-Bausteine
-│   ├── modes/                      ← ein Ordner pro Spielmodus (folgt)
-│   ├── pages/                      ← Top-Level-Views (Hub, Setup, Game)
-│   ├── hooks/                      ← React-Hooks
-│   ├── lib/                        ← Utilities (Shuffle, Formatter etc.)
-│   ├── types/                      ← TypeScript-Interfaces (Question, Round, ...)
-│   └── data/                       ← JSON-Content (questions.json, rounds.json)
-├── public/                         ← statische Assets
-├── .kiro/steering/                 ← Projekt-Kontext für Kiro-Agents
-├── .github/workflows/              ← CI/CD (folgt)
-├── SPEC.md                         ← Aufgaben-Backlog für nächste Iterationen
-├── package.json
-├── vite.config.ts
-├── tsconfig.json
-├── tailwind.config.js
-└── postcss.config.js
-```
+## Inhalte
+
+- Fragen: `packages/shared/src/data/questions.json` (Rubrik: `docs/content/difficulty-rubric.md`, Audit: `scripts/audit-questions.py`)
+- Songs: `packages/shared/src/data/songs.json`, Ereignisse/Orte: `geoEvents.json`, `places.json`, `geoRiddles.json`, `geoShapes.json`
+- Bilderrätsel: Fotos nur gemeinfrei/CC0 von Wikimedia Commons (`scripts/commons-pictures.py`, `scripts/merge-picture-questions.py`); Lizenz, Urheber:in und Quelle pro Bild in `public/img/pictures/CREDITS.json`
+- Neue Songs/Ereignisse werden gegen Wikidata geprüft und tragen eine Quell-URL (`scripts/add-content-welle3.py`)
+- Abend-Presets: `packages/shared/src/data/rounds.json`
 
 ## Deployment
 
-Gehostet wird über **AWS Amplify Hosting** — Git-connected, d. h. jeder Push auf `main` triggert automatisch einen neuen Build und ein Deploy.
+Merge auf `main` baut und veröffentlicht das Frontend über Amplify. **Das Backend (`server/`, Lambda + API Gateway) wird nicht von Amplify deployt**, sondern per Terraform (`npm run server:build`, dann `infra:plan`/`infra:apply`). Ändert ein Release das Nachrichtenformat oder die Rechteprüfung (z. B. Host-Fernbedienung, Schwärzung), müssen Frontend und Lambda **zusammen** ausgerollt werden – sonst spricht das neue Frontend mit einem alten Server.
 
-### Was im Repo liegt
-
-- `amplify.yml` – Build-Spec (npm ci → npm run build, Artifacts aus `dist/`)
-- `.nvmrc` – pinnt Node auf 20, damit Amplify mit derselben Version baut wie lokal
-
-### Einmalige Einrichtung in der AWS Console
-
-1. AWS Console → **Amplify** → **Create new app** → **Host web app**
-2. **GitHub** als Source wählen und das Repo `NicolasB8854/quizapp` autorisieren
-3. Repository `quizapp` + Branch `main` auswählen
-4. Amplify erkennt die `amplify.yml` automatisch — Build-Settings müssen nicht angepasst werden
-5. **Save and deploy** → erster Build läuft (ca. 2–3 Min)
-
-Danach gibt es eine `https://main.<app-id>.amplifyapp.com` URL, die live ist.
-
-### SPA-Rewrite hinzufügen (wichtig)
-
-Wegen `react-router-dom` würden Deep-Links (z. B. `/game/abc`) sonst beim Refresh einen 404 werfen. Also einmalig in der Console:
-
-**App-Detail → Rewrites and redirects → Add rewrite**
-
-| Source address | Target address | Type |
-| --- | --- | --- |
-| `</^[^.]+$\|\.(?!(css\|gif\|ico\|jpg\|js\|png\|txt\|svg\|woff\|woff2\|ttf\|map\|json\|webp)$)([^.]+$)/>` | `/index.html` | `200 (Rewrite)` |
-
-Das ist die offizielle SPA-Rewrite-Regel von AWS: alle Requests, die nicht auf eine statische Asset-Endung zeigen, werden auf `index.html` gemappt, damit React Router das Routing übernehmen kann.
-
-### Kosten
-
-Amplify Hosting hat ein Free Tier (Build-Minuten + Storage + Bandbreite), das für einen Freundes-Quizabend praktisch immer ausreicht. Details: [aws.amazon.com/amplify/pricing](https://aws.amazon.com/amplify/pricing/).
-
-### Custom Domain (optional, später)
-
-App-Detail → **Domain management** → **Add domain**. Amplify managed HTTPS-Zertifikate automatisch via ACM.
-
-## Was als Nächstes ansteht
-
-Siehe `SPEC.md` für den priorisierten Backlog. Grober Ablauf:
-
-1. Konzept mit Freunden abstimmen (extern, in Google Docs)
-2. Steering-Datei mit finalem Konzept füllen
-3. Erster Spielmodus implementieren (Vorschlag: Quizduell als einfachster mit klarem Regelwerk)
-4. Fragen-Katalog aus dem Google Sheet importieren (`src/data/questions.json`)
-5. Weitere Modi inkrementell
-6. Amplify-Backend integrieren (Migration von JSON zu DynamoDB)
-7. Deployment via Amplify Hosting
-
-## Kontext-Historie
-
-Vorgänger dieses Repos war eine Single-Page-HTML-Show-Runner-App, die als Prototyp für Runde 6 mit Freunden erprobt wurde. Das Feedback lieferte drei Kernlernungen (Schwierigkeit, Formulierungen, ABCD-Balance) — diese fließen in das neue Design ein. Details in `.kiro/steering/project-context.md`.
-
-Legacy-Handbücher der Runden 1–6 liegen unter `~/private/quizabend-legacy-handbooks/` (nicht in diesem Repo) und werden für den Duplicate-Check gegen Vorrunden-Fragen gebraucht.
-
-## Konzept-Draft
-
-Aktuell lebt das Konzept in Nicolas' Obsidian-Vault unter `Quizabend_Konzept_v1.md` und wird parallel in einem Google Doc mit den Freunden weiterentwickelt. Sobald das Konzept stabilisiert ist, wird der finale Stand als Steering-Datei in dieses Repo überführt.
+Amplify-Umgebungsvariablen: `VITE_WS_URL` (WebSocket-Endpoint), `VITE_HTTP_URL` (HTTP-API für Meldungen/Editor; fehlt sie, ist „Frage melden“ ausgeblendet). SPA-Rewrite in Amplify: alle Pfade ohne Asset-Endung auf `/index.html` (200).
