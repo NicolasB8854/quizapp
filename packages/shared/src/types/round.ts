@@ -12,28 +12,28 @@ import type { AvatarLook } from '../data/avatarLook'
 import type { Question, Topic } from './question'
 
 export type GameModeId =
-  // Aktiv im Prototyp:
-  | 'category-duel'    // 12-Kategorien-Grid + Multiple Choice
-  | 'flash'            // Wahr/Falsch Speed-Round
-  | 'player-spotlight' // „Heimspiel" — Frage aus Spieler-Interessen, Steal bei Fehler
-  // Coming soon:
-  | 'around-corner'    // Warm-up mit stufenweisen Hinweisen
-  | 'category-board'   // 5×4 Board mit steigenden Punktwerten
-  | 'experts'          // Fachrunde: pro Person ein Fachgebiet, Solo-Timer + Steal
+  | 'category-duel'    // Themen-Battle: 12-Kategorien-Grid + Multiple Choice
+  | 'flash'            // Blitzrunde: Wahr/Falsch mit Tempo-Bonus
+  | 'around-corner'    // Klick!: Warm-up mit stufenweisen Hinweisen
+  | 'category-board'   // Punktejagd: 5×4 Board mit steigenden Punktwerten
+  | 'experts'          // Fachrunde (inkl. Heimspiel-Option): Fach pro Person, Steal
   | 'sprinter'         // Zeit-Sprint: 90 s pro Team, schnelle Fragefolge
-  | 'points-ladder'    // Aufsteigende Punkt-Ladder mit hohem Endgewinn
-  | 'wordsnippets'     // Songzeilen / Zitate raten
-  | 'sorting'          // Reihenfolge sortieren
-  | 'blindguess'       // Media-Guess (Audio/Bild/Video)
-  | 'geoguess'         // Wo liegt das? Nadel auf der Weltkarte
+  | 'points-ladder'    // Alles oder Nichts: Leiter mit „Sichern oder weiterspielen"
+  | 'blindguess'       // Bilderrätsel
+  | 'world-map'        // Weltkarte: Mix aus Ortsnamen, Ereignissen und Umrissen
   | 'geo-hints'        // Heißer Draht: Ort aus Hinweisen
-  | 'geo-shape'        // Länder-Umriss
-  | 'geo-history'      // Zeitreise: Ort eines Ereignisses
   | 'hum-duel'         // Summ-Duell: Song summen, Team rät
   | 'song-year'        // Welches Jahr? Erscheinungsjahr schätzen
-  | 'family-feud'      // Umfrage-Top-Antworten
   | 'duel-1v1'         // 1:1 Buzzer-Duell
-  | 'elimination'      // Elimination-Runde
+  | 'elimination'      // Elimination-Runde (Leben pro Team)
+  // Alte IDs (vor Welle 2): bleiben gültig, damit gespeicherte Räume/States
+  // weiterlaufen. Neue Abende nutzen sie nicht mehr (siehe LEGACY_MODE_IDS).
+  | 'player-spotlight' // → Fachrunde mit Heimspiel-Option
+  | 'geoguess'         // → Weltkarte (Variante „Ort")
+  | 'geo-shape'        // → Weltkarte (Variante „Umriss")
+  | 'geo-history'      // → Weltkarte (Variante „Ereignis")
+  // Geplant, noch ohne Umsetzung:
+  | 'sorting'          // Reihenfolge sortieren
   | 'name-three'       // „Nenn drei aus Kategorie X"
   | 'pantomime'        // Activity-Style
 
@@ -145,6 +145,11 @@ export interface GameResult {
   questionsUsed: string[]         // Question-IDs für Verwendungs-Tracking
   /** true = Ergebnis eines Stechens (nicht Teil der gewählten Modi). */
   tiebreak?: boolean
+  /**
+   * Vergebene Match-Punkte pro Team (Platzierungspunkte, Finale ×2).
+   * Fehlt bei Ergebnissen vor Welle 2 — dann galt „Sieger +1/+2".
+   */
+  matchPointsAwarded?: Record<string, number>
 }
 
 export interface RoundConfig {

@@ -1,1 +1,29 @@
-[]
+[
+  {
+    "id": "klassiker",
+    "name": "Klassiker",
+    "teamsLabel": "2 Teams",
+    "minTeams": 2,
+    "maxTeams": 2,
+    "description": "Der runde Abend: schneller Einstieg, Board, Musik, Karte, Fachwissen und ein Finale mit Risiko.",
+    "modes": ["flash", "category-board", "hum-duel", "world-map", "experts", "points-ladder"]
+  },
+  {
+    "id": "kurz-knackig",
+    "name": "Kurz & knackig",
+    "teamsLabel": "2–3 Teams",
+    "minTeams": 2,
+    "maxTeams": 3,
+    "description": "Fünf kurze Modi ohne Längen — ideal, wenn nur eine Stunde Zeit ist.",
+    "modes": ["blindguess", "category-duel", "song-year", "geo-hints", "points-ladder"]
+  },
+  {
+    "id": "grosser-abend",
+    "name": "Großer Abend",
+    "teamsLabel": "3–4 Teams",
+    "minTeams": 3,
+    "maxTeams": 4,
+    "description": "Für die große Runde: nur Modi, die auch bei ungleichen Teamgrößen fair bleiben.",
+    "modes": ["around-corner", "category-duel", "world-map", "sprinter", "hum-duel", "blindguess", "geo-hints", "points-ladder"]
+  }
+]
