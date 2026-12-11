@@ -95,7 +95,7 @@ export default function RoomEntryPage() {
             </p>
           </div>
           <Card className="space-y-3 p-4 text-center">
-            <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">Room-Code</div>
+            <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">Raum-Code</div>
             <div data-testid="rejoin-code" className="font-mono text-4xl font-bold tracking-[0.4em] text-white">
               {rejoin.code}
             </div>
@@ -109,7 +109,7 @@ export default function RoomEntryPage() {
                 id="rejoin-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/30"
+                className="w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/55"
                 placeholder="z. B. Sara"
                 maxLength={40}
               />
@@ -190,21 +190,22 @@ export default function RoomEntryPage() {
               active={intent === 'join'}
               onClick={() => setIntent('join')}
               icon={<Users className="h-5 w-5" />}
-              title="Bestehendem Raum joinen"
+              title="Bestehendem Raum beitreten"
               subtitle="Code vom Host erfragen"
             />
           </div>
 
           {intent === 'join' && (
             <Card className="space-y-2 p-4">
-              <label className="block text-xs uppercase tracking-[0.22em] text-ink-muted">
-                Room-Code
+              <label htmlFor="join-code" className="block text-xs uppercase tracking-[0.22em] text-ink-muted">
+                Raum-Code
               </label>
               <input
+                id="join-code"
                 autoFocus
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                className="w-full rounded-lg bg-white/10 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.4em] text-white placeholder-white/30"
+                className="w-full rounded-lg bg-white/10 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.4em] text-white placeholder-white/55"
                 placeholder="ABCD"
                 maxLength={8}
               />
@@ -218,10 +219,10 @@ export default function RoomEntryPage() {
               Screen; er ist dann NICHT im Team-Roster. */}
           {intent === 'create' && (
             <Card className="space-y-3 p-4">
-              <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">
-                Modus
+              <div id="screen-choice" className="text-xs uppercase tracking-[0.22em] text-ink-muted">
+                Wo läuft das Spiel?
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-2" role="group" aria-labelledby="screen-choice">
                 <RoleButton
                   active={!hostStageOnly}
                   onClick={() => setHostStageOnly(false)}
@@ -241,13 +242,14 @@ export default function RoomEntryPage() {
           {/* Name — bei Bühne-Only unnötig, sonst pflichtbelegt. */}
           {nameRequired && (
             <Card className="space-y-2 p-4">
-              <label className="block text-xs uppercase tracking-[0.22em] text-ink-muted">
+              <label htmlFor="entry-name" className="block text-xs uppercase tracking-[0.22em] text-ink-muted">
                 Dein Name
               </label>
               <input
+                id="entry-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/30"
+                className="w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/55"
                 placeholder="z. B. Sara"
                 maxLength={40}
               />
@@ -287,8 +289,9 @@ function IntentCard({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        'flex items-start gap-3 rounded-2xl border p-4 text-left transition-all',
+        'flex min-h-[44px] items-start gap-3 rounded-2xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-cyan/80',
         active
           ? 'border-brand-purple/60 bg-brand-purple/10 shadow-neon-purple'
           : 'border-white/10 bg-white/[0.03] hover:border-white/20',
@@ -308,7 +311,7 @@ function IntentCard({
         <div className="font-display text-sm font-bold uppercase tracking-wide text-white">
           {title}
         </div>
-        <div className="mt-0.5 font-mono text-xs text-white/60">{subtitle}</div>
+        <div className="mt-0.5 font-mono text-xs text-white/75">{subtitle}</div>
       </div>
     </button>
   )
@@ -329,8 +332,9 @@ function RoleButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        'rounded-lg border px-3 py-2 text-left transition-all',
+        'min-h-[44px] rounded-lg border px-3 py-2 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-cyan/80',
         active
           ? 'border-brand-cyan/60 bg-brand-cyan/10'
           : 'border-white/10 bg-white/[0.03] hover:border-white/20',

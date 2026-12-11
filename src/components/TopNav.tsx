@@ -29,7 +29,7 @@ export function TopNav({ actions }: Props) {
   const { pathname } = useLocation()
   return (
     <div className="relative z-20 px-6 md:px-10 pt-5 md:pt-6 flex items-center justify-between gap-6">
-      <Link to="/" className="focus-visible:outline-none">
+      <Link to="/" aria-label="Quizo – Startseite" className="rounded-lg">
         <BrandLogo size="md" />
       </Link>
 

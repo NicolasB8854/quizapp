@@ -90,7 +90,7 @@ export default function ProfilePage() {
               onChange={(e) => update({ name: e.target.value })}
               maxLength={40}
               placeholder="z. B. Sara"
-              className="mt-1 w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/30"
+              className="mt-1 w-full rounded-lg bg-white/10 px-4 py-3 text-lg text-white placeholder-white/55"
             />
           </label>
 
@@ -105,7 +105,7 @@ export default function ProfilePage() {
                   aria-pressed={profile.avatar.colorHex === c}
                   onClick={() => setAvatar({ colorHex: c })}
                   className={cn(
-                    'h-9 w-9 rounded-full border-2 transition-transform',
+                    'h-11 w-11 rounded-full border-2 transition-transform',
                     profile.avatar.colorHex === c ? 'scale-110 border-white' : 'border-transparent',
                   )}
                   style={{ background: c }}

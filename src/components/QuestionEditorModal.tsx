@@ -260,7 +260,7 @@ export function QuestionEditorModal({
             <button
               type="button"
               onClick={onClose}
-              className="text-white/50 hover:text-white"
+              className="text-white/60 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -440,7 +440,7 @@ export function QuestionEditorModal({
                   }
                 }}
                 placeholder="z. B. Basketball, Marvel …"
-                className="flex-1 rounded bg-white/10 px-3 py-1.5 text-sm text-white placeholder-white/30"
+                className="flex-1 rounded bg-white/10 px-3 py-1.5 text-sm text-white placeholder-white/55"
                 maxLength={40}
               />
               <Button
@@ -586,7 +586,7 @@ function MultipleChoiceFields({
                     correctIndex === i ? 0 : correctIndex > i ? correctIndex - 1 : correctIndex
                   onChange(next, newCorrect)
                 }}
-                className="text-white/40 hover:text-wrong"
+                className="text-white/60 hover:text-wrong"
               >
                 <X className="h-4 w-4" />
               </button>

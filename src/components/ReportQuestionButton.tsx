@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import { Flag, Check } from 'lucide-react'
-import { REPORT_REASON_LABELS, reportQuestion, type ReportReason } from '@/lib/insightsApi'
+import { REPORT_REASON_LABELS, REPORTING_AVAILABLE, reportQuestion, type ReportReason } from '@/lib/insightsApi'
 import { cn } from '@/lib/classnames'
 
 export function ReportQuestionButton({
@@ -26,6 +26,8 @@ export function ReportQuestionButton({
     setOpen(false)
   }
 
+  if (!REPORTING_AVAILABLE) return null
+
   if (state === 'done') {
     return (
       <span className={cn('inline-flex items-center gap-1 text-xs text-correct', className)}>
@@ -40,9 +42,9 @@ export function ReportQuestionButton({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 text-xs text-ink-muted underline-offset-2 hover:text-white hover:underline"
+        className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg px-2 text-sm text-ink-muted underline-offset-2 hover:text-white hover:underline"
       >
-        <Flag className="h-3.5 w-3.5" aria-hidden />
+        <Flag className="h-4 w-4" aria-hidden />
         {state === 'error' ? 'Melden fehlgeschlagen — nochmal?' : 'Frage melden'}
       </button>
       {open && (
@@ -57,7 +59,7 @@ export function ReportQuestionButton({
               role="menuitem"
               disabled={state === 'sending'}
               onClick={() => void send(r)}
-              className="block w-full rounded-xl px-3 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-50"
+              className="block min-h-[44px] w-full rounded-xl px-3 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-50"
             >
               {REPORT_REASON_LABELS[r]}
             </button>

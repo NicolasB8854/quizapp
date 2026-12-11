@@ -169,7 +169,7 @@ export default function RoomDebugPage() {
               </details>
             </div>
           ) : (
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-white/60">
               Kein State — noch nicht joined.
             </p>
           )}
@@ -211,7 +211,7 @@ function StateSummary({ state }: { state: import('@quizapp/shared').GameState })
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <span className="font-mono">
-      <span className="text-white/50">{label}=</span>
+      <span className="text-white/60">{label}=</span>
       {value}
     </span>
   )

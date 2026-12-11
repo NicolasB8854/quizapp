@@ -137,7 +137,7 @@ export default function HomePage() {
               id="join-code"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="Code eingeben"
+              placeholder="Code"
               maxLength={8}
               autoCapitalize="characters"
               autoComplete="off"
