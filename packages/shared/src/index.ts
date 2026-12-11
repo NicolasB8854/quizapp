@@ -21,6 +21,7 @@ export type * from './types/playerProfile'
 export * from './state/reducer'
 export * from './state/authorize'
 export * from './state/redact'
+export * from './state/judge'
 
 // WebSocket-Messages (Multiplayer-Transport)
 export * from './messages'

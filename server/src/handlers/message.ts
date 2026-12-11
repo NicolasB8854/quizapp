@@ -22,7 +22,9 @@ import {
   authorizeAction,
   parseClientMessage,
   createReducer,
+  hasJudgeDevice,
   INITIAL_STATE,
+  isJudgeAction,
   redactStateForViewer,
   type ClientMessage,
   type GameState,
@@ -33,9 +35,15 @@ import { randomBytes } from 'node:crypto'
 import { getRoom, getSession, listConnectionsInRoom, putRoom, saveSession } from '../db'
 import { broadcastToRoom, sendToConnection } from '../broadcast'
 
+/** Rolle einer Session für die Schwärzung (Host-Fernbedienung zählt als Host). */
+function sessionRole(s: { role?: string }): 'host' | 'player' {
+  return s.role === 'host' ? 'host' : 'player'
+}
+
 /**
  * STATE an alle Verbindungen im Raum — pro Gerät geschwärzt, damit vor der
- * Auflösung niemand die Tipps der anderen Teams mitlesen kann.
+ * Auflösung niemand die Tipps der anderen Teams mitlesen kann. Ein
+ * mitspielender Host wird wie ein Spieler geschwärzt (Welle 4).
  */
 async function broadcastState(
   event: APIGatewayProxyWebsocketEventV2,
@@ -44,13 +52,14 @@ async function broadcastState(
   exceptConnectionId?: string,
 ): Promise<{ sent: number; gone: number }> {
   const sessions = await listConnectionsInRoom(roomCode)
+  const judgeDevicePresent = hasJudgeDevice(state, sessions)
   const results = await Promise.all(
     sessions
       .filter((s) => s.connectionId !== exceptConnectionId)
       .map((s) =>
         sendToConnection(event, s.connectionId, {
           type: 'STATE',
-          state: redactStateForViewer(state, s.playerId ?? null, { role: s.role === 'host' ? 'host' : 'player' }),
+          state: redactStateForViewer(state, s.playerId ?? null, { role: sessionRole(s), judgeDevicePresent }),
         }),
       ),
   )
@@ -192,7 +201,11 @@ async function handleJoinRoom(
       role: 'host',
       stageOnly: true,
       remote: true,
-      state: redactStateForViewer(room.state, null, { role: 'host' }),
+      // Die Fernbedienung kann selbst mitspielen („Ich spiele mit") — dann wird sie geschwärzt.
+      state: redactStateForViewer(room.state, playerId, {
+        role: 'host',
+        judgeDevicePresent: hasJudgeDevice(room.state, await listConnectionsInRoom(roomCode)),
+      }),
     })
     console.log(JSON.stringify({ level: 'info', msg: 'join-room-remote', connectionId, roomCode, playerId }))
     return
@@ -332,7 +345,10 @@ async function handleJoinRoom(
     role: effectiveRole,
     stageOnly: effectiveStageOnly,
     ...(isRoomHost && hostRemoteKey ? { hostRemoteKey } : {}),
-    state: redactStateForViewer(currentState, effectiveStageOnly ? null : playerId, { role: effectiveRole }),
+    state: redactStateForViewer(currentState, effectiveStageOnly ? null : playerId, {
+      role: effectiveRole,
+      judgeDevicePresent: hasJudgeDevice(currentState, await listConnectionsInRoom(roomCode)),
+    }),
   })
 
   // STATE-Broadcast an alle anderen Sessions im Raum, damit Master und
@@ -379,9 +395,14 @@ async function handleDispatch(
   }
 
   // Team-Bindung prüfen: Spieler dürfen nur für ihr eigenes Team buzzern/antworten.
+  // Bewerten: Ist ein Schiedsrichter-Gerät verbunden, bewertet nicht der mitspielende Host.
+  const judgeDevicePresent = isJudgeAction(msg.action)
+    ? hasJudgeDevice(room.state, await listConnectionsInRoom(session.roomCode))
+    : false
   const auth = authorizeAction(room.state, msg.action, {
     playerId: session.playerId ?? null,
-    role: session.role === 'host' ? 'host' : 'player',
+    role: sessionRole(session),
+    judgeDevicePresent,
   })
   if (!auth.ok) {
     await replyError(event, connectionId, 'FORBIDDEN', auth.reason)

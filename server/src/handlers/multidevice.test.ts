@@ -228,6 +228,109 @@ describe('Multi-Device-Abend (simuliert)', () => {
     })
   })
 
+  describe('Host spielt mit (Welle 4)', () => {
+    const joined = (c: string) => (inbox.get(c) ?? []).find((m) => m.type === 'JOINED') as any
+    const liveOf = (c: string) => (last(c) as any).state.live
+    const pid = (c: string) => sessions.get(c).playerId
+
+    /** Bühne (TV) + Fernbedienung „spielt mit" in Team 2 + Ben in Team 1. */
+    async function stageNight(mode: string, code = 'W4') {
+      await send('stage', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Bühne', role: 'host', stageOnly: true })
+      await send('ben', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Ben', role: 'player' })
+      const key = joined('stage').hostRemoteKey
+      await send('hostphone', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Host-Handy', role: 'host', remoteKey: key })
+      await send('stage', { type: 'DISPATCH', action: { type: 'SET_ROUND_MODES', modes: [mode] } })
+      // „Ich spiele mit" auf der Fernbedienung.
+      await send('hostphone', { type: 'DISPATCH', action: { type: 'ADD_PLAYER', teamId: null, playerId: pid('hostphone'), playerName: 'Nico' } })
+      const [t1, t2] = stateOf(code).round!.teams.map((t) => t.id)
+      await send('ben', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('ben'), teamId: t1 } })
+      await send('hostphone', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('hostphone'), teamId: t2 } })
+      await send('hostphone', { type: 'DISPATCH', action: { type: 'START_PLAYING' } })
+      expect(errors('hostphone')).toHaveLength(0)
+      expect(stateOf(code).phase).toBe('playing')
+      return { code, t1, t2 }
+    }
+
+    it('automatisch gewertet (Blitzrunde): mitspielender Host bekommt keine Lösung, Bühne schon', async () => {
+      const { code } = await stageNight('flash')
+      const truth = (stateOf(code).live as any).activeQuestion.correctAnswer
+      expect(typeof truth).toBe('boolean')
+      expect('correctAnswer' in liveOf('hostphone').activeQuestion).toBe(false)
+      expect('correctAnswer' in liveOf('ben').activeQuestion).toBe(false)
+      expect(liveOf('stage').activeQuestion.correctAnswer).toBe(truth)
+      // Steuern darf er trotzdem.
+      await send('hostphone', { type: 'DISPATCH', action: { type: 'FLASH_REVEAL' } })
+      expect(errors('hostphone')).toHaveLength(0)
+      expect(liveOf('hostphone').activeQuestion.correctAnswer).toBe(truth)
+    })
+
+    it('Summ-Duell: kein Titel vor der Auflösung, eine zweite Fernbedienung (Schiedsrichter) bekommt ihn', async () => {
+      const { code, t2 } = await stageNight('hum-duel')
+      const live = stateOf(code).live as any
+      expect(live.hummerId).toBe(pid('ben')) // Team 1 summt zuerst
+      const title = live.song.title
+      expect(title).toBeTruthy()
+      expect(liveOf('hostphone').song.title).toBe('')
+      expect(JSON.stringify(last('hostphone'))).not.toContain(JSON.stringify(title))
+      expect(liveOf('ben').song.title).toBe(title) // Summer
+      // Mitspielender Host darf nicht bewerten — Ben (summt) schon.
+      await send('hostphone', { type: 'DISPATCH', action: { type: 'HUM_FAIL' } })
+      expect(errors('hostphone').at(-1)).toMatchObject({ code: 'FORBIDDEN' })
+      await send('ben', { type: 'DISPATCH', action: { type: 'HUM_FAIL' } })
+      expect((stateOf(code).live as any).phase).toBe('steal')
+      // Steal-Phase: Team 2 (Host) stiehlt → weiter kein Titel, kein Bewerten des eigenen Steals.
+      expect(liveOf('hostphone').song.title).toBe('')
+      await send('hostphone', { type: 'DISPATCH', action: { type: 'HUM_STEAL', teamId: t2 } })
+      expect(errors('hostphone').at(-1)).toMatchObject({ code: 'FORBIDDEN' })
+      // Ein Schiedsrichter-Handy (zweite Fernbedienung ohne Team) sieht den Titel und bewertet.
+      const key = joined('stage').hostRemoteKey
+      await send('judge', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Schiri', role: 'host', remoteKey: key })
+      expect(joined('judge').state.live.song.title).toBe(title)
+      await send('judge', { type: 'DISPATCH', action: { type: 'HUM_STEAL', teamId: t2 } })
+      expect(errors('judge')).toHaveLength(0)
+      expect((stateOf(code).live as any).phase).toBe('revealed')
+      expect(liveOf('hostphone').song.title).toBe(title)
+    })
+
+    it('Host-Handy (mitspielend, ohne Bühne): bewertet den Steal nur, wenn sein Team nicht stiehlt — bis ein Schiedsrichter-Handy koppelt', async () => {
+      const code = await setupNight('W4B')
+      await send('host', { type: 'DISPATCH', action: { type: 'SET_ROUND_MODES', modes: ['hum-duel'] } })
+      const [t1, t2] = stateOf(code).round!.teams.map((t) => t.id)
+      await send('ana', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('ana'), teamId: t1 } })
+      await send('host', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('host'), teamId: t2 } })
+      await send('ben', { type: 'DISPATCH', action: { type: 'MOVE_PLAYER_TO_TEAM', playerId: pid('ben'), teamId: t2 } })
+      await send('host', { type: 'DISPATCH', action: { type: 'START_PLAYING' } })
+      const hum = () => stateOf(code).live as any
+      // Züge 1–3 überspringen (Ana, Host, Ana summen); der Summer bewertet selbst.
+      for (let turn = 0; turn < 3; turn++) {
+        const hummer = [...sessions.values()].find((x) => x.playerId === hum().hummerId)!.connectionId
+        await send(hummer, { type: 'DISPATCH', action: { type: 'HUM_GUESSED' } })
+        expect(errors(hummer)).toHaveLength(0)
+        await send('host', { type: 'DISPATCH', action: { type: 'HUM_NEXT' } })
+      }
+      // Zug 4: Team 2 (Ben summt), Host ist im selben Team, summt aber nicht.
+      expect(hum().activeTeamId).toBe(t2)
+      expect(hum().hummerId).toBe(pid('ben'))
+      expect(liveOf('host').song.title).toBe('')
+      await send('host', { type: 'DISPATCH', action: { type: 'HUM_FAIL' } })
+      expect(errors('host').at(-1)).toMatchObject({ code: 'FORBIDDEN' })
+      await send('ben', { type: 'DISPATCH', action: { type: 'HUM_FAIL' } })
+      // Steal durch Team 1: Host stiehlt nicht mit → sieht den Titel und darf bewerten.
+      const title = hum().song.title
+      expect(liveOf('host').song.title).toBe(title)
+      expect(liveOf('ana').song.title).toBe('')
+      // Schiedsrichter-Handy koppelt → ab jetzt bewertet es, der Host ist wieder geschwärzt.
+      const key = joined('host').hostRemoteKey
+      await send('remote', { type: 'JOIN_ROOM', roomCode: code, playerName: 'Schiri', role: 'host', remoteKey: key })
+      expect(joined('remote').state.live.song.title).toBe(title)
+      await send('host', { type: 'DISPATCH', action: { type: 'HUM_STEAL', teamId: t1 } })
+      expect(errors('host').at(-1)).toMatchObject({ code: 'FORBIDDEN', message: expect.stringMatching(/Schiedsrichter/) })
+      await send('remote', { type: 'DISPATCH', action: { type: 'HUM_STEAL', teamId: t1 } })
+      expect(errors('remote')).toHaveLength(0)
+      expect(hum().outcome).toMatchObject({ kind: 'steal', teamId: t1 })
+    })
+  })
+
   describe('Geo-Modi über echte Geräte', () => {
     /** Host + Ana (Team 1) + Ben (Team 2), Modus starten. */
     async function startGeo(mode: string) {
@@ -254,7 +357,8 @@ describe('Multi-Device-Abend (simuliert)', () => {
         const seen = (c: string) => (last(c) as any).state.live.place
         expect(seen('ana').fact).toBe('')
         expect(seen('ana').lat).toBe(0)
-        expect(seen('host').fact).toBe(target.fact)
+        // Welle 4: Der Host spielt hier in Team 1 mit → wie ein Spieler geschwärzt.
+        expect(seen('host').fact).toBe('')
         // Ana setzt für ihr Team (erlaubt) und versucht es fürs Gegnerteam (verboten).
         await send('ana', { type: 'DISPATCH', action: { type: 'GEO_SET_PIN', teamId: t1, lat: target.lat, lon: target.lon } })
         await send('ana', { type: 'DISPATCH', action: { type: 'GEO_SET_PIN', teamId: t2, lat: 0, lon: 0 } })

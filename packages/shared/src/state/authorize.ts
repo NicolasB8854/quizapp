@@ -9,11 +9,23 @@
  */
 import type { GameAction, GameState } from './reducer'
 import { getNextTeamId } from '../data/teams'
+import { hostPlayerMayJudge, isJudgeAction } from './judge'
 
 export interface ActionActor {
   playerId: string | null
   /** Rolle der Session. Fehlt sie (ältere Aufrufer/Tests), gilt nur die Team-Bindung. */
   role?: 'host' | 'player'
+  /**
+   * Ist ein Schiedsrichter-Gerät (Host ohne Team) im Raum? Dann bewertet es,
+   * nicht der mitspielende Host. Fehlt es, gilt `false`.
+   */
+  judgeDevicePresent?: boolean
+}
+
+/** Die summende Person darf beim Summ-Duell selbst bewerten (auch den Steal). */
+function isHummer(state: GameState, playerId: string | null): boolean {
+  const live = state.live
+  return !!playerId && !!live && live.kind === 'hum-duel' && live.hummerId === playerId
 }
 
 /**
@@ -75,8 +87,9 @@ export function authorizeAction(
   actor: ActionActor,
 ): AuthorizeResult {
   const isHost = actor.role === 'host'
+  const hummerJudgesSteal = action.type === 'HUM_STEAL' && isHummer(state, actor.playerId)
   if (actor.role === 'player') {
-    if (HOST_ONLY_ACTIONS.has(action.type)) return { ok: false, reason: 'Nur der Host darf das' }
+    if (HOST_ONLY_ACTIONS.has(action.type) && !hummerJudgesSteal) return { ok: false, reason: 'Nur der Host darf das' }
     if (action.type === 'REMOVE_PLAYER' && action.playerId !== actor.playerId) {
       return { ok: false, reason: 'Nur der Host darf Spieler entfernen' }
     }
@@ -89,9 +102,24 @@ export function authorizeAction(
     : null
   // Reines Bühnen-/Master-Gerät: keine Team-Bindung.
   if (!me) return OK
+  const myTeam = me.teamId ?? null
+  // Welle 4: Der mitspielende Host bewertet nur, wenn sein Team bei dieser Frage
+  // weder antwortet noch stehlen kann und kein Schiedsrichter-Gerät verbunden ist.
+  // Wer summt, bewertet beim Summ-Duell trotzdem selbst.
+  if (isHost && myTeam && isJudgeAction(action) && !isHummer(state, me.id)) {
+    const judgeDevice = actor.judgeDevicePresent ?? false
+    if (!hostPlayerMayJudge(state, myTeam, judgeDevice)) {
+      return {
+        ok: false,
+        reason: judgeDevice
+          ? 'Du spielst mit – bewertet wird auf dem Schiedsrichter-Handy'
+          : 'Du spielst mit – dein Team ist bei dieser Frage beteiligt, du darfst nicht bewerten',
+      }
+    }
+  }
   // Host darf Show-Aktionen auch dann, wenn er mitspielt.
   if (isHost && HOST_ONLY_ACTIONS.has(action.type)) return OK
-  const myTeam = me.teamId ?? null
+  if (hummerJudgesSteal) return OK
 
   switch (action.type) {
     case 'BOARD_BUZZER':

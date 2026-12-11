@@ -25,6 +25,8 @@ interface Props {
    * Ansicht die Aktion nicht schon selbst als großen Knopf zeigt (mitspielender Host).
    */
   complete?: boolean
+  /** Kurzer Hinweis unter der Leiste, z. B. für den mitspielenden Host. */
+  hint?: string
 }
 
 /** Modi, deren eigene Ansicht Auflösen/Weiter bereits groß anbietet. */
@@ -219,7 +221,19 @@ export function resolveHostAction(state: GameState): HostAction | null {
   }
 }
 
-export function HostActionBar({ state, canDispatch, send, complete = false }: Props) {
+export function HostActionBar({ hint, ...props }: Props) {
+  if (!hint) return <HostActionBarInner {...props} />
+  return (
+    <div className="space-y-1.5">
+      <HostActionBarInner {...props} />
+      <p data-testid="host-player-hint" className="px-1 text-center text-xs text-amber-100/90">
+        <span aria-hidden>🙈</span> {hint}
+      </p>
+    </div>
+  )
+}
+
+function HostActionBarInner({ state, canDispatch, send, complete = false }: Omit<Props, 'hint'>) {
   const action = resolveBarAction(state, complete)
   if (!action) {
     return (

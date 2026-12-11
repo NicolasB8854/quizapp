@@ -104,7 +104,7 @@ describe('authorizeAction', () => {
 
   describe('Zug-gebundene Aktionen pro Modus', () => {
     const P = (id: string) => ({ playerId: id, role: 'player' as const })
-    const H = (id: string) => ({ playerId: id, role: 'host' as const })
+    const H = (id: string | null) => ({ playerId: id, role: 'host' as const })
 
     it('Themen-Battle: nur das Team am Zug wählt und antwortet', () => {
       const cd = stateWith({ kind: 'category-duel', phase: 'pick-topic', currentTeamIndex: 1 })
@@ -180,13 +180,17 @@ describe('authorizeAction', () => {
       expect(authorizeAction(primary, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'timeout' }, P('p2')).ok).toBe(true)
       expect(authorizeAction(primary, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'timeout' }, P('p1')).ok).toBe(false)
       expect(authorizeAction(primary, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'correct' }, P('p2')).ok).toBe(false)
-      expect(authorizeAction(primary, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'correct' }, H('p1')).ok).toBe(true)
+      // Welle 4: mitspielender Host bewertet die Fachrunde nicht (Steal offen für alle), Host ohne Team schon.
+      expect(authorizeAction(primary, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'correct' }, H('p1')).ok).toBe(false)
+      expect(authorizeAction(primary, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'correct' }, H(null)).ok).toBe(true)
     })
 
     it('Heimspiel: mündliche Bewertung nur durch den Host', () => {
       const spot = stateWith({ kind: 'player-spotlight', phase: 'primary', activePlayerId: 'p1' })
       expect(authorizeAction(spot, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' }, P('p1')).ok).toBe(false)
-      expect(authorizeAction(spot, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' }, H('p2')).ok).toBe(true)
+      // Welle 4: t2 darf gleich stehlen → p2 bewertet nicht; t3 ist unbeteiligt.
+      expect(authorizeAction(spot, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' }, H('p2')).ok).toBe(false)
+      expect(authorizeAction(spot, { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' }, H('p3')).ok).toBe(true)
     })
 
     it('Klick!: Hinweise deckt nur der Host auf', () => {
@@ -223,5 +227,56 @@ describe('authorizeAction', () => {
       const st = stateWith({ kind: 'flash' })
       expect(authorizeAction(st, { type: 'ADD_PLAYER', teamId: 't1', playerName: 'Fake' }, P('p1')).ok).toBe(false)
     })
+  })
+})
+
+describe('authorizeAction — mitspielender Host bewertet (Welle 4)', () => {
+  const host = (playerId: string | null, judgeDevicePresent = false) => ({ playerId, role: 'host' as const, judgeDevicePresent })
+  const ok = (st: GameState, action: Parameters<typeof authorizeAction>[1], actor: Parameters<typeof authorizeAction>[2]) =>
+    authorizeAction(st, action, actor).ok
+
+  it('Heimspiel: Host aus unbeteiligtem Team bewertet, aus beteiligtem Team nicht', () => {
+    // p1 (t1) antwortet, Steal ginge an t2 → nur t3 ist unbeteiligt.
+    const st = stateWith({ kind: 'player-spotlight', phase: 'primary', activePlayerId: 'p1' })
+    const mark = { type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' } as const
+    expect(ok(st, mark, host('p3'))).toBe(true)
+    expect(ok(st, mark, host('p1'))).toBe(false)
+    expect(ok(st, mark, host('p2'))).toBe(false)
+    const refused = authorizeAction(st, mark, host('p1'))
+    expect(refused.ok === false && refused.reason).toMatch(/Du spielst mit/)
+    // Schiedsrichter-Gerät verbunden → es bewertet, nicht der mitspielende Host.
+    expect(ok(st, mark, host('p3', true))).toBe(false)
+    expect(ok(st, mark, host(null, true))).toBe(true)
+    // Host ohne Team (Bühne, Fernbedienung) bewertet wie bisher.
+    expect(ok(st, mark, host(null))).toBe(true)
+    // Normale Spieler nie.
+    expect(ok(st, mark, { playerId: 'p3', role: 'player' })).toBe(false)
+  })
+
+  it('Fachrunde: Richtig/Falsch nie vom mitspielenden Host, Timeout schon', () => {
+    const st = stateWith({ kind: 'experts', phase: 'primary', activePlayerId: 'p1' })
+    expect(ok(st, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'correct' }, host('p3'))).toBe(false)
+    expect(ok(st, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'timeout' }, host('p3'))).toBe(true)
+    expect(ok(st, { type: 'EXPERTS_MARK_PRIMARY', outcome: 'wrong' }, host(null, true))).toBe(true)
+  })
+
+  it('Summ-Duell: wer summt, bewertet (auch den Steal); der mitspielende Host nur fair', () => {
+    const hum = stateWith({ kind: 'hum-duel', phase: 'humming', activeTeamId: 't1', hummerId: 'p1' })
+    expect(ok(hum, { type: 'HUM_GUESSED' }, host('p2'))).toBe(false)
+    expect(ok(hum, { type: 'HUM_FAIL' }, host('p3'))).toBe(false)
+    expect(ok(hum, { type: 'HUM_GUESSED' }, { playerId: 'p1', role: 'player' })).toBe(true)
+    expect(ok(hum, { type: 'HUM_GUESSED' }, host('p1'))).toBe(true) // Host summt selbst
+    const steal = stateWith({ kind: 'hum-duel', phase: 'steal', activeTeamId: 't1', hummerId: 'p1' })
+    expect(ok(steal, { type: 'HUM_STEAL', teamId: 't2' }, { playerId: 'p1', role: 'player' })).toBe(true)
+    expect(ok(steal, { type: 'HUM_STEAL', teamId: 't2' }, { playerId: 'p2', role: 'player' })).toBe(false)
+    expect(ok(steal, { type: 'HUM_STEAL', teamId: 't2' }, host('p2'))).toBe(false) // stiehlt selbst mit
+    expect(ok(steal, { type: 'HUM_STEAL', teamId: null }, host(null))).toBe(true)
+  })
+
+  it('Show-Steuerung bleibt dem mitspielenden Host erlaubt (Klick!, Weiter, Auflösen)', () => {
+    const ac = stateWith({ kind: 'around-corner', phase: 'guessing' })
+    expect(ok(ac, { type: 'AC_REVEAL_HINT' }, host('p1'))).toBe(true)
+    expect(ok(ac, { type: 'AC_REVEAL_SOLUTION' }, host('p1'))).toBe(true)
+    expect(ok(stateWith({ kind: 'flash' }), { type: 'FLASH_REVEAL' }, host('p1', true))).toBe(true)
   })
 })

@@ -62,6 +62,8 @@ import {
   getTeamColorHex,
   formatKm,
   HUM_SECONDS,
+  HIDDEN_CORRECT_INDEX,
+  HOST_PLAYER_HINT,
   HUM_STEAL_POINTS,
   HUM_TEAM_POINTS,
   YEAR_MAX,
@@ -678,6 +680,14 @@ export default function RoomLobbyPage() {
           <MatchProgress state={room.state} stage={!!stageOnly} />
         )}
 
+        {/* Welle 4: Host spielt am Handy mit → Status + Schiedsrichter-Handy anbieten. */}
+        {isHost && !stageOnly && currentPhase === 'lobby' && (
+          <HostPlaysCard
+            playing
+            pairing={room.hostRemoteKey ? <HostRemotePairing roomCode={roomCode} remoteKey={room.hostRemoteKey} judge /> : null}
+          />
+        )}
+
         {(room.status === 'joined' || room.status === 'reconnecting') && room.state ? (
           <PhaseView
             state={room.state}
@@ -699,7 +709,7 @@ export default function RoomLobbyPage() {
           currentPhase === 'playing' &&
           room.state && (
             <div className="sticky bottom-0 z-30 -mx-4 bg-gradient-to-t from-navy-900 via-navy-900/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4 md:-mx-6 md:px-6">
-              <HostActionBar state={room.state} canDispatch={canDispatch} send={send} />
+              <HostActionBar state={room.state} canDispatch={canDispatch} send={send} hint={myPlayer?.teamId ? HOST_PLAYER_HINT : undefined} />
             </div>
           )}
       </div>
@@ -722,7 +732,7 @@ export default function RoomLobbyPage() {
  */
 const PAIRING_VISIBLE_MS = 60_000
 
-function HostRemotePairing({ roomCode, remoteKey }: { roomCode: string; remoteKey: string }) {
+function HostRemotePairing({ roomCode, remoteKey, judge = false }: { roomCode: string; remoteKey: string; judge?: boolean }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
@@ -737,7 +747,7 @@ function HostRemotePairing({ roomCode, remoteKey }: { roomCode: string; remoteKe
         onClick={() => setOpen(true)}
         className="inline-flex h-11 flex-shrink-0 items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan"
       >
-        <span aria-hidden>📱</span> Host-Handy koppeln
+        <span aria-hidden>📱</span> {judge ? 'Schiedsrichter-Handy koppeln' : 'Host-Handy koppeln'}
       </button>
       {open && (
         <div
@@ -748,10 +758,14 @@ function HostRemotePairing({ roomCode, remoteKey }: { roomCode: string; remoteKe
           onClick={() => setOpen(false)}
         >
           <Card className="max-w-md space-y-4 p-6 text-center" onClick={(e) => e.stopPropagation()}>
-            <h2 id="pair-title" className="font-display text-2xl font-bold text-white">Host-Handy koppeln</h2>
+            <h2 id="pair-title" className="font-display text-2xl font-bold text-white">
+              {judge ? 'Schiedsrichter-Handy koppeln' : 'Host-Handy koppeln'}
+            </h2>
             <p className="text-sm text-ink-muted">
-              Nur der Host scannt diesen Code: Das Handy wird zur Fernbedienung mit voller Steuerung
-              (Auflösen, Weiter, Modi). Der Code verschwindet nach einer Minute.
+              {judge
+                ? 'Gib dieses Handy jemandem, der nicht mitspielt: Es sieht die Lösungen und bewertet mündliche Antworten (Heimspiel, Summ-Duell). Du siehst dann keine Lösung vor der Auflösung.'
+                : 'Nur der Host scannt diesen Code: Das Handy wird zur Fernbedienung mit voller Steuerung (Auflösen, Weiter, Modi). Spielst du selbst mit, tippe dort „Ich spiele mit“.'}{' '}
+              Der Code verschwindet nach einer Minute.
             </p>
             <div className="mx-auto inline-block rounded-xl bg-white p-3" data-remote-link={link}>
               <QRCodeSVG value={link} size={240} level="M" marginSize={0} />
@@ -763,6 +777,59 @@ function HostRemotePairing({ roomCode, remoteKey }: { roomCode: string; remoteKe
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * Welle 4: Status „Ich spiele mit" für den Host. Auf der Fernbedienung ist es ein
+ * Schalter (Roster-Eintrag an/aus), auf dem mitspielenden Host-Handy ein Status
+ * mit dem Angebot, ein Schiedsrichter-Handy zu koppeln.
+ */
+function HostPlaysCard({
+  playing,
+  onToggle,
+  disabled = false,
+  pairing,
+}: {
+  playing: boolean
+  onToggle?: (next: boolean) => void
+  disabled?: boolean
+  pairing?: React.ReactNode
+}) {
+  return (
+    <Card className="space-y-3 p-4" data-testid="host-plays-card">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs uppercase tracking-[0.22em] text-ink-muted">Host</div>
+          <div className="font-semibold text-white">{playing ? 'Ich spiele mit' : 'Ich leite nur (spiele nicht mit)'}</div>
+        </div>
+        {onToggle && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={playing}
+            aria-label="Ich spiele mit"
+            disabled={disabled}
+            onClick={() => onToggle(!playing)}
+            className={cn(
+              'relative inline-flex h-8 w-14 flex-shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan disabled:opacity-50',
+              playing ? 'border-brand-purple bg-brand-purple/60' : 'border-white/25 bg-white/10',
+            )}
+          >
+            <span className={cn('inline-block h-6 w-6 rounded-full bg-white transition-transform', playing ? 'translate-x-7' : 'translate-x-1')} aria-hidden />
+          </button>
+        )}
+      </div>
+      {playing ? (
+        <p className="text-sm text-amber-100/90">
+          <span aria-hidden>🙈</span> {HOST_PLAYER_HINT}. Mündliche Antworten (Heimspiel, Summ-Duell) bewertest du nur,
+          wenn dein Team dabei nicht dran ist – fairer ist ein Schiedsrichter-Handy bei jemandem, der nicht mitspielt.
+        </p>
+      ) : (
+        <p className="text-sm text-ink-muted">Dieses Handy sieht die Lösungen und bewertet mündliche Antworten.</p>
+      )}
+      {pairing}
+    </Card>
   )
 }
 
@@ -792,6 +859,20 @@ function HostRemoteView({
 }) {
   const navigate = useNavigate()
   const phase = state?.phase ?? null
+  // Welle 4: „Ich spiele mit" — die Fernbedienung steht dann selbst im Roster und
+  // bekommt die normale Spieler-Ansicht samt Host-Leiste (und wird geschwärzt).
+  const me = playerId ? state?.round?.players.find((p) => p.id === playerId) ?? null : null
+  const inRoster = !!me
+  const [ownName, setOwnName] = useState(() => readRoomIdentity().playerName ?? '')
+  const togglePlaying = (next: boolean) => {
+    if (!playerId) return
+    if (next) {
+      send({ type: 'ADD_PLAYER', teamId: null, playerId, playerName: ownName.trim() || 'Host' })
+    } else {
+      if (me?.teamId) send({ type: 'MOVE_PLAYER_TO_TEAM', playerId, teamId: null })
+      send({ type: 'REMOVE_PLAYER', playerId })
+    }
+  }
   return (
     <ScreenLayout variant="stage" hideNav hideFooter>
       <div className="mx-auto max-w-3xl space-y-4 p-4" data-testid="host-remote">
@@ -822,8 +903,37 @@ function HostRemoteView({
             }
           />
         ) : null}
+        {state && phase === 'lobby' && (
+          <HostPlaysCard
+            playing={inRoster}
+            onToggle={togglePlaying}
+            disabled={!canDispatch || (!inRoster && !ownName.trim())}
+            pairing={
+              inRoster ? null : (
+                <label className="block space-y-1 text-sm text-ink-muted">
+                  <span>Dein Name (falls du mitspielst)</span>
+                  <input
+                    value={ownName}
+                    onChange={(e) => setOwnName(e.target.value)}
+                    maxLength={24}
+                    className="w-full rounded-lg bg-white/10 px-3 py-2 text-white placeholder-white/55"
+                    placeholder="Name"
+                  />
+                </label>
+              )
+            }
+          />
+        )}
         {!state ? (
           status === 'error' ? null : <LoadingCard label="Verbinde …" />
+        ) : phase === 'playing' && me?.teamId ? (
+          <>
+            <MatchProgress state={state} stage={false} />
+            <PhaseView state={state} role="host" stageOnly={false} playerId={playerId} canDispatch={canDispatch} send={send} />
+            <div className="sticky bottom-0 z-30 -mx-4 bg-gradient-to-t from-navy-900 via-navy-900/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
+              <HostActionBar state={state} canDispatch={canDispatch} send={send} hint={HOST_PLAYER_HINT} />
+            </div>
+          </>
         ) : phase === 'playing' ? (
           <>
             <MatchProgress state={state} stage={false} />
@@ -840,7 +950,7 @@ function HostRemoteView({
             </details>
           </>
         ) : (
-          <PhaseView state={state} role="host" stageOnly playerId={playerId} canDispatch={canDispatch} send={send} />
+          <PhaseView state={state} role="host" stageOnly={!inRoster} playerId={playerId} canDispatch={canDispatch} send={send} />
         )}
       </div>
     </ScreenLayout>
@@ -2016,6 +2126,8 @@ function SpotlightRoomView({
   const isMyTurn = !!myPlayer && myPlayer.id === live.activePlayerId
   const isTeamMate = !!myPlayer && !isMyTurn && myPlayer.teamId === activePlayer?.teamId
   const isOpponent = !!myPlayer && myPlayer.teamId !== activePlayer?.teamId
+  // Welle 4: Ein mitspielender Host bekommt die Lösung nur, wenn er fair bewerten darf.
+  const hostJudges = isHost && !isMaster && live.correctRenderedIndex !== HIDDEN_CORRECT_INDEX
 
   if (live.phase === 'empty') {
     return (
@@ -2146,6 +2258,7 @@ function SpotlightRoomView({
       {live.phase === 'primary' && question && (
         <SpotlightPrimaryPanel
           isMaster={isMaster}
+          hostJudgeSolution={hostJudges ? live.shuffledOptions[live.correctRenderedIndex] ?? null : null}
           isMyTurn={isMyTurn}
           isTeamMate={isTeamMate}
           canDispatch={canDispatch}
@@ -2190,6 +2303,7 @@ function SpotlightRoomView({
 
 function SpotlightPrimaryPanel({
   isMaster,
+  hostJudgeSolution,
   isMyTurn,
   isTeamMate,
   canDispatch,
@@ -2198,6 +2312,8 @@ function SpotlightPrimaryPanel({
   send,
 }: {
   isMaster: boolean
+  /** Lösung für den mitspielenden Host, wenn er diese Frage fair bewerten darf. */
+  hostJudgeSolution: string | null
   isMyTurn: boolean
   isTeamMate: boolean
   canDispatch: boolean
@@ -2223,7 +2339,13 @@ function SpotlightPrimaryPanel({
         canClick={canDispatch && (isMyTurn || isMaster)}
         stage={isMaster}
       />
-      {isMaster && (
+      {hostJudgeSolution !== null && (
+        <div role="note" data-testid="host-judge-solution" className="rounded-xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
+          Du bewertest diese Antwort – dein Team ist hier nicht beteiligt. Lösung (nur für dich):{' '}
+          <strong className="text-white">{hostJudgeSolution}</strong>
+        </div>
+      )}
+      {(isMaster || hostJudgeSolution !== null) && (
         <div className="grid grid-cols-2 gap-2">
           <Button data-host-control variant="secondary" onClick={() => send({ type: 'SPOTLIGHT_MARK_PRIMARY', outcome: 'correct' })} disabled={!canDispatch}>
             Mündlich richtig
@@ -4576,6 +4698,10 @@ function HumRoomView({
   const hummer = state.round.players.find((p) => p.id === live.hummerId) ?? null
   const iHum = !!myPlayer && myPlayer.id === live.hummerId
   const myTeamActive = !!myPlayer && myPlayer.teamId === live.activeTeamId
+  // Welle 4: Bewerten darf, wer summt, ein Host ohne Team — oder der mitspielende
+  // Host, wenn der Server ihm den Titel schickt (sein Team ist nicht beteiligt).
+  const hostSeesTitle = isHost && !isMaster && !iHum && song.title !== ''
+  const canJudge = iHum || (isHost && isMaster) || hostSeesTitle
   const left = live.startedAt ? Math.max(0, HUM_SECONDS - Math.floor((now - live.startedAt) / 1000)) : HUM_SECONDS
   const teamName = (id: string | null) => teams.find((t) => t.id === id)?.name ?? ''
   const songCard = (
@@ -4621,7 +4747,7 @@ function HumRoomView({
             </>
           )}
           <ShowTimer seconds={left} critical={left <= 10} stage={isMaster} label="Zeit" />
-          {(iHum || isHost) && (
+          {canJudge && (
             <div className="grid grid-cols-2 gap-2">
               <Button data-host-control size="lg" variant="primary" disabled={!canDispatch} onClick={() => send({ type: 'HUM_GUESSED' })}>
                 Erraten ✓
@@ -4640,7 +4766,14 @@ function HumRoomView({
           <div className={cn('font-display font-extrabold text-white', isMaster ? 'text-4xl' : 'text-2xl')}>
             Die anderen Teams dürfen einmal raten
           </div>
-          {isHost && (
+          {iHum && <div className="text-sm text-ink-muted">Du bewertest: Wer hat den Song erraten?</div>}
+          {hostSeesTitle && (
+            <div role="note" data-testid="host-judge-solution" className="rounded-xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
+              Du bewertest den Steal – dein Team stiehlt nicht mit. Lösung (nur für dich):{' '}
+              <strong className="text-white">{song.title} – {song.artist}</strong>
+            </div>
+          )}
+          {canJudge && (
             <div className="grid gap-2">
               {teams
                 .filter((t) => t.id !== live.activeTeamId)
