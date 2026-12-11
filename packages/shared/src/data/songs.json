@@ -646,5 +646,785 @@
   "year": 1984,
   "difficulty": 3,
   "fact": "„1000 und 1 Nacht (Zoom!)“ war Klaus Lages größter Hit."
+ },
+ {
+  "id": "song-tutti-frutti",
+  "title": "Tutti Frutti",
+  "artist": "Little Richard",
+  "year": 1955,
+  "difficulty": 2,
+  "fact": "Der Song beginnt mit dem berühmten Ruf „A-wop-bop-a-loo-bop“.",
+  "source": "https://en.wikipedia.org/wiki/Tutti_Frutti_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-great-balls-of-fire",
+  "title": "Great Balls of Fire",
+  "artist": "Jerry Lee Lewis",
+  "year": 1957,
+  "difficulty": 2,
+  "fact": "Jerry Lee Lewis trug den Spitznamen „The Killer“.",
+  "source": "https://en.wikipedia.org/wiki/Great_Balls_of_Fire",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-diana",
+  "title": "Diana",
+  "artist": "Paul Anka",
+  "year": 1957,
+  "difficulty": 3,
+  "fact": "Paul Anka stammt aus Kanada.",
+  "source": "https://en.wikipedia.org/wiki/Diana_(Paul_Anka_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-summertime-blues",
+  "title": "Summertime Blues",
+  "artist": "Eddie Cochran",
+  "year": 1958,
+  "difficulty": 3,
+  "fact": "Eddie Cochran starb 1960 mit nur 21 Jahren nach einem Autounfall in England.",
+  "source": "https://en.wikipedia.org/wiki/Summertime_Blues",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-peggy-sue",
+  "title": "Peggy Sue",
+  "artist": "Buddy Holly",
+  "year": 1957,
+  "difficulty": 3,
+  "fact": "Benannt nach der Freundin von Crickets-Schlagzeuger Jerry Allison.",
+  "source": "https://en.wikipedia.org/wiki/Peggy_Sue",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-volare",
+  "title": "Nel blu dipinto di blu (Volare)",
+  "artist": "Domenico Modugno",
+  "year": 1958,
+  "difficulty": 2,
+  "fact": "Modugno gewann mit dem Lied 1958 das Festival von Sanremo.",
+  "source": "https://en.wikipedia.org/wiki/Nel_blu,_dipinto_di_blu",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-heartbreak-hotel",
+  "title": "Heartbreak Hotel",
+  "artist": "Elvis Presley",
+  "year": 1956,
+  "difficulty": 2,
+  "fact": "Es war Elvis Presleys erste Single bei der Plattenfirma RCA.",
+  "source": "https://en.wikipedia.org/wiki/Heartbreak_Hotel",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-wake-up-little-susie",
+  "title": "Wake Up Little Susie",
+  "artist": "The Everly Brothers",
+  "year": 1957,
+  "difficulty": 3,
+  "fact": "Die Everly Brothers waren die Brüder Don und Phil Everly.",
+  "source": "https://en.wikipedia.org/wiki/Wake_Up_Little_Susie",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-marina",
+  "title": "Marina",
+  "artist": "Rocco Granata",
+  "year": 1959,
+  "difficulty": 2,
+  "fact": "Rocco Granata wurde in Italien geboren und wuchs in Belgien auf.",
+  "source": "https://en.wikipedia.org/wiki/Marina_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-i-want-to-hold-your-hand",
+  "title": "I Want to Hold Your Hand",
+  "artist": "The Beatles",
+  "year": 1963,
+  "difficulty": 1,
+  "fact": "Mit diesem Song gelang den Beatles der Durchbruch in den USA.",
+  "source": "https://en.wikipedia.org/wiki/I_Want_to_Hold_Your_Hand",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-my-girl",
+  "title": "My Girl",
+  "artist": "The Temptations",
+  "year": 1964,
+  "difficulty": 2,
+  "fact": "Geschrieben haben ihn Smokey Robinson und Ronald White.",
+  "source": "https://en.wikipedia.org/wiki/My_Girl_(The_Temptations_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-dock-of-the-bay",
+  "title": "(Sittin’ On) The Dock of the Bay",
+  "artist": "Otis Redding",
+  "year": 1968,
+  "difficulty": 2,
+  "fact": "Otis Redding nahm den Song wenige Tage vor seinem Tod bei einem Flugzeugabsturz auf.",
+  "source": "https://en.wikipedia.org/wiki/(Sittin%27_On)_The_Dock_of_the_Bay",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-good-vibrations",
+  "title": "Good Vibrations",
+  "artist": "The Beach Boys",
+  "year": 1966,
+  "difficulty": 2,
+  "fact": "Brian Wilson setzte im Song ein Electro-Theremin ein.",
+  "source": "https://en.wikipedia.org/wiki/Good_Vibrations",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-like-a-rolling-stone",
+  "title": "Like a Rolling Stone",
+  "artist": "Bob Dylan",
+  "year": 1965,
+  "difficulty": 3,
+  "fact": "Mit gut sechs Minuten war der Song damals ungewöhnlich lang für eine Single.",
+  "source": "https://en.wikipedia.org/wiki/Like_a_Rolling_Stone",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-mrs-robinson",
+  "title": "Mrs. Robinson",
+  "artist": "Simon & Garfunkel",
+  "year": 1968,
+  "difficulty": 2,
+  "fact": "Bekannt wurde der Song durch den Film „Die Reifeprüfung“.",
+  "source": "https://en.wikipedia.org/wiki/Mrs._Robinson",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-paint-it-black",
+  "title": "Paint It Black",
+  "artist": "The Rolling Stones",
+  "year": 1966,
+  "difficulty": 2,
+  "fact": "Brian Jones spielt darin eine Sitar.",
+  "source": "https://en.wikipedia.org/wiki/Paint_It_Black",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-purple-haze",
+  "title": "Purple Haze",
+  "artist": "The Jimi Hendrix Experience",
+  "year": 1967,
+  "difficulty": 3,
+  "fact": "Jimi Hendrix spielte seine Gitarre als Linkshänder.",
+  "source": "https://en.wikipedia.org/wiki/Purple_Haze",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-sugar-sugar",
+  "title": "Sugar, Sugar",
+  "artist": "The Archies",
+  "year": 1969,
+  "difficulty": 3,
+  "fact": "The Archies waren eine Zeichentrick-Band aus einer TV-Serie.",
+  "source": "https://en.wikipedia.org/wiki/Sugar,_Sugar",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-imagine",
+  "title": "Imagine",
+  "artist": "John Lennon",
+  "year": 1971,
+  "difficulty": 1,
+  "fact": "Der Song erschien auf John Lennons gleichnamigem Album.",
+  "source": "https://en.wikipedia.org/wiki/Imagine_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-le-freak",
+  "title": "Le Freak",
+  "artist": "Chic",
+  "year": 1978,
+  "difficulty": 3,
+  "fact": "Geschrieben von Nile Rodgers und Bernard Edwards.",
+  "source": "https://en.wikipedia.org/wiki/Le_Freak",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-waterloo",
+  "title": "Waterloo",
+  "artist": "ABBA",
+  "year": 1974,
+  "difficulty": 1,
+  "fact": "Der Song, mit dem ABBA den Eurovision Song Contest gewann.",
+  "source": "https://en.wikipedia.org/wiki/Waterloo_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-superstition",
+  "title": "Superstition",
+  "artist": "Stevie Wonder",
+  "year": 1972,
+  "difficulty": 2,
+  "fact": "Das markante Riff spielt Stevie Wonder auf einem Clavinet.",
+  "source": "https://en.wikipedia.org/wiki/Superstition_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-rasputin",
+  "title": "Rasputin",
+  "artist": "Boney M.",
+  "year": 1978,
+  "difficulty": 2,
+  "fact": "Boney M. wurde vom deutschen Produzenten Frank Farian gegründet.",
+  "source": "https://en.wikipedia.org/wiki/Rasputin_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-september",
+  "title": "September",
+  "artist": "Earth, Wind & Fire",
+  "year": 1978,
+  "difficulty": 2,
+  "fact": "Gleich zu Beginn fragt der Song nach der „21st night of September“.",
+  "source": "https://en.wikipedia.org/wiki/September_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-sweet-dreams",
+  "title": "Sweet Dreams (Are Made of This)",
+  "artist": "Eurythmics",
+  "year": 1983,
+  "difficulty": 1,
+  "fact": "Eurythmics sind Annie Lennox und Dave Stewart.",
+  "source": "https://en.wikipedia.org/wiki/Sweet_Dreams_(Are_Made_of_This)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-dont-you-forget-about-me",
+  "title": "Don’t You (Forget About Me)",
+  "artist": "Simple Minds",
+  "year": 1985,
+  "difficulty": 2,
+  "fact": "Der Song stammt aus dem Film „Der Frühstücksclub“.",
+  "source": "https://en.wikipedia.org/wiki/Don%27t_You_(Forget_About_Me)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-da-da-da",
+  "title": "Da Da Da",
+  "artist": "Trio",
+  "year": 1982,
+  "difficulty": 2,
+  "fact": "Trio stammte aus Großenkneten in Niedersachsen.",
+  "source": "https://en.wikipedia.org/wiki/Da_Da_Da",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-sledgehammer",
+  "title": "Sledgehammer",
+  "artist": "Peter Gabriel",
+  "year": 1986,
+  "difficulty": 3,
+  "fact": "Das berühmte Video entstand in Stop-Motion-Technik.",
+  "source": "https://en.wikipedia.org/wiki/Sledgehammer_(Peter_Gabriel_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-with-or-without-you",
+  "title": "With or Without You",
+  "artist": "U2",
+  "year": 1987,
+  "difficulty": 2,
+  "fact": "Der Song erschien auf dem Album „The Joshua Tree“.",
+  "source": "https://en.wikipedia.org/wiki/With_or_Without_You",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-under-pressure",
+  "title": "Under Pressure",
+  "artist": "Queen & David Bowie",
+  "year": 1981,
+  "difficulty": 2,
+  "fact": "Eine Zusammenarbeit von Queen und David Bowie.",
+  "source": "https://en.wikipedia.org/wiki/Under_Pressure",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-losing-my-religion",
+  "title": "Losing My Religion",
+  "artist": "R.E.M.",
+  "year": 1991,
+  "difficulty": 2,
+  "fact": "Der Titel ist eine Redewendung aus den US-Südstaaten für „die Fassung verlieren“.",
+  "source": "https://en.wikipedia.org/wiki/Losing_My_Religion",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-zombie",
+  "title": "Zombie",
+  "artist": "The Cranberries",
+  "year": 1994,
+  "difficulty": 2,
+  "fact": "Der Song ist ein Protest gegen einen IRA-Anschlag in Warrington 1993.",
+  "source": "https://en.wikipedia.org/wiki/Zombie_(The_Cranberries_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-gangstas-paradise",
+  "title": "Gangsta’s Paradise",
+  "artist": "Coolio feat. L.V.",
+  "year": 1995,
+  "difficulty": 1,
+  "fact": "Der Song baut auf Stevie Wonders „Pastime Paradise“ auf.",
+  "source": "https://en.wikipedia.org/wiki/Gangsta%27s_Paradise",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-no-diggity",
+  "title": "No Diggity",
+  "artist": "Blackstreet feat. Dr. Dre",
+  "year": 1996,
+  "difficulty": 3,
+  "fact": "Neben Blackstreet rappen Dr. Dre und Queen Pen.",
+  "source": "https://en.wikipedia.org/wiki/No_Diggity",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-freed-from-desire",
+  "title": "Freed from Desire",
+  "artist": "Gala",
+  "year": 1996,
+  "difficulty": 2,
+  "fact": "Gala ist eine italienische Sängerin.",
+  "source": "https://en.wikipedia.org/wiki/Freed_from_Desire",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-bitter-sweet-symphony",
+  "title": "Bitter Sweet Symphony",
+  "artist": "The Verve",
+  "year": 1997,
+  "difficulty": 2,
+  "fact": "Die Streicher stammen aus einer Orchesterfassung von „The Last Time“ der Rolling Stones.",
+  "source": "https://en.wikipedia.org/wiki/Bitter_Sweet_Symphony",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-seven-nation-army",
+  "title": "Seven Nation Army",
+  "artist": "The White Stripes",
+  "year": 2003,
+  "difficulty": 1,
+  "fact": "Das Riff singen Fans in Stadien auf der ganzen Welt.",
+  "source": "https://en.wikipedia.org/wiki/Seven_Nation_Army",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-crazy-gnarls",
+  "title": "Crazy",
+  "artist": "Gnarls Barkley",
+  "year": 2006,
+  "difficulty": 2,
+  "fact": "Gnarls Barkley sind CeeLo Green und Danger Mouse.",
+  "source": "https://en.wikipedia.org/wiki/Crazy_(Gnarls_Barkley_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-in-da-club",
+  "title": "In da Club",
+  "artist": "50 Cent",
+  "year": 2003,
+  "difficulty": 2,
+  "fact": "Produziert hat den Song unter anderem Dr. Dre.",
+  "source": "https://en.wikipedia.org/wiki/In_da_Club",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-rehab",
+  "title": "Rehab",
+  "artist": "Amy Winehouse",
+  "year": 2006,
+  "difficulty": 2,
+  "fact": "Der Song erschien auf dem Album „Back to Black“.",
+  "source": "https://en.wikipedia.org/wiki/Rehab_(Amy_Winehouse_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-viva-la-vida",
+  "title": "Viva la Vida",
+  "artist": "Coldplay",
+  "year": 2008,
+  "difficulty": 1,
+  "fact": "Der Titel geht auf ein Gemälde von Frida Kahlo zurück.",
+  "source": "https://en.wikipedia.org/wiki/Viva_la_Vida",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-bleeding-love",
+  "title": "Bleeding Love",
+  "artist": "Leona Lewis",
+  "year": 2007,
+  "difficulty": 2,
+  "fact": "Leona Lewis hatte zuvor die britische Castingshow „The X Factor“ gewonnen.",
+  "source": "https://en.wikipedia.org/wiki/Bleeding_Love",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-chasing-cars",
+  "title": "Chasing Cars",
+  "artist": "Snow Patrol",
+  "year": 2006,
+  "difficulty": 3,
+  "fact": "Die Band gründete sich im schottischen Dundee.",
+  "source": "https://en.wikipedia.org/wiki/Chasing_Cars",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-hung-up",
+  "title": "Hung Up",
+  "artist": "Madonna",
+  "year": 2005,
+  "difficulty": 2,
+  "fact": "Der Song sampelt ABBAs „Gimme! Gimme! Gimme!“.",
+  "source": "https://en.wikipedia.org/wiki/Hung_Up",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-call-me-maybe",
+  "title": "Call Me Maybe",
+  "artist": "Carly Rae Jepsen",
+  "year": 2011,
+  "difficulty": 1,
+  "fact": "Carly Rae Jepsen stammt aus Kanada.",
+  "source": "https://en.wikipedia.org/wiki/Call_Me_Maybe",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-get-lucky",
+  "title": "Get Lucky",
+  "artist": "Daft Punk feat. Pharrell Williams",
+  "year": 2013,
+  "difficulty": 1,
+  "fact": "Nile Rodgers spielt darauf die Gitarre.",
+  "source": "https://en.wikipedia.org/wiki/Get_Lucky_(Daft_Punk_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-let-it-go",
+  "title": "Let It Go",
+  "artist": "Idina Menzel",
+  "year": 2013,
+  "difficulty": 2,
+  "fact": "Der Song stammt aus dem Disney-Film „Die Eiskönigin“.",
+  "source": "https://en.wikipedia.org/wiki/Let_It_Go",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-hello-adele",
+  "title": "Hello",
+  "artist": "Adele",
+  "year": 2015,
+  "difficulty": 1,
+  "fact": "Die erste Single aus Adeles Album „25“.",
+  "source": "https://en.wikipedia.org/wiki/Hello_(Adele_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-old-town-road",
+  "title": "Old Town Road",
+  "artist": "Lil Nas X",
+  "year": 2018,
+  "difficulty": 2,
+  "fact": "Ein Remix mit Billy Ray Cyrus machte den Song zum Welthit.",
+  "source": "https://en.wikipedia.org/wiki/Old_Town_Road",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-auf-uns",
+  "title": "Auf uns",
+  "artist": "Andreas Bourani",
+  "year": 2014,
+  "difficulty": 2,
+  "fact": "Der Song wurde zur Hymne der Fußball-WM 2014.",
+  "source": "https://en.wikipedia.org/wiki/Auf_uns",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-thinking-out-loud",
+  "title": "Thinking Out Loud",
+  "artist": "Ed Sheeran",
+  "year": 2014,
+  "difficulty": 2,
+  "fact": "Der Song erschien auf dem Album „x“.",
+  "source": "https://en.wikipedia.org/wiki/Thinking_Out_Loud",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-shallow",
+  "title": "Shallow",
+  "artist": "Lady Gaga & Bradley Cooper",
+  "year": 2018,
+  "difficulty": 2,
+  "fact": "Der Song stammt aus dem Film „A Star Is Born“.",
+  "source": "https://en.wikipedia.org/wiki/Shallow_(Lady_Gaga_and_Bradley_Cooper_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-dance-monkey",
+  "title": "Dance Monkey",
+  "artist": "Tones and I",
+  "year": 2019,
+  "difficulty": 2,
+  "fact": "Tones and I ist eine australische Sängerin, die als Straßenmusikerin begann.",
+  "source": "https://en.wikipedia.org/wiki/Dance_Monkey",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-levitating",
+  "title": "Levitating",
+  "artist": "Dua Lipa",
+  "year": 2020,
+  "difficulty": 2,
+  "fact": "Der Song erschien auf dem Album „Future Nostalgia“.",
+  "source": "https://en.wikipedia.org/wiki/Levitating_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-bad-habits",
+  "title": "Bad Habits",
+  "artist": "Ed Sheeran",
+  "year": 2021,
+  "difficulty": 2,
+  "fact": "Die erste Single aus dem Album „=“.",
+  "source": "https://en.wikipedia.org/wiki/Bad_Habits_(Ed_Sheeran_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-anti-hero",
+  "title": "Anti-Hero",
+  "artist": "Taylor Swift",
+  "year": 2022,
+  "difficulty": 2,
+  "fact": "Der Song stammt aus dem Album „Midnights“.",
+  "source": "https://en.wikipedia.org/wiki/Anti-Hero_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-vampire",
+  "title": "vampire",
+  "artist": "Olivia Rodrigo",
+  "year": 2023,
+  "difficulty": 3,
+  "fact": "Der Song stammt aus dem Album „Guts“.",
+  "source": "https://en.wikipedia.org/wiki/Vampire_(Olivia_Rodrigo_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-espresso",
+  "title": "Espresso",
+  "artist": "Sabrina Carpenter",
+  "year": 2024,
+  "difficulty": 2,
+  "fact": "Sabrina Carpenter war früher Schauspielerin bei Disney.",
+  "source": "https://en.wikipedia.org/wiki/Espresso_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-die-with-a-smile",
+  "title": "Die with a Smile",
+  "artist": "Lady Gaga & Bruno Mars",
+  "year": 2024,
+  "difficulty": 2,
+  "fact": "Ein Duett von Lady Gaga und Bruno Mars.",
+  "source": "https://en.wikipedia.org/wiki/Die_with_a_Smile",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-tattoo-loreen",
+  "title": "Tattoo",
+  "artist": "Loreen",
+  "year": 2023,
+  "difficulty": 2,
+  "fact": "Mit diesem Song gewann Loreen zum zweiten Mal den Eurovision Song Contest.",
+  "source": "https://en.wikipedia.org/wiki/Tattoo_(Loreen_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-heat-waves",
+  "title": "Heat Waves",
+  "artist": "Glass Animals",
+  "year": 2020,
+  "difficulty": 3,
+  "fact": "Glass Animals sind eine Band aus Oxford.",
+  "source": "https://en.wikipedia.org/wiki/Heat_Waves",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-stay-laroi",
+  "title": "Stay",
+  "artist": "The Kid Laroi & Justin Bieber",
+  "year": 2021,
+  "difficulty": 2,
+  "fact": "Ein Duett von The Kid Laroi und Justin Bieber.",
+  "source": "https://en.wikipedia.org/wiki/Stay_(The_Kid_Laroi_and_Justin_Bieber_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-save-your-tears",
+  "title": "Save Your Tears",
+  "artist": "The Weeknd",
+  "year": 2020,
+  "difficulty": 3,
+  "fact": "Der Song erschien auf dem Album „After Hours“.",
+  "source": "https://en.wikipedia.org/wiki/Save_Your_Tears",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-unholy",
+  "title": "Unholy",
+  "artist": "Sam Smith & Kim Petras",
+  "year": 2022,
+  "difficulty": 3,
+  "fact": "Kim Petras ist eine deutsche Sängerin.",
+  "source": "https://en.wikipedia.org/wiki/Unholy_(Sam_Smith_and_Kim_Petras_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-calm-down",
+  "title": "Calm Down",
+  "artist": "Rema",
+  "year": 2022,
+  "difficulty": 3,
+  "fact": "Rema stammt aus Nigeria; ein Remix mit Selena Gomez machte den Song weltweit bekannt.",
+  "source": "https://en.wikipedia.org/wiki/Calm_Down_(Rema_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-paint-the-town-red",
+  "title": "Paint the Town Red",
+  "artist": "Doja Cat",
+  "year": 2023,
+  "difficulty": 3,
+  "fact": "Der Song sampelt „Walk On By“ von Dionne Warwick.",
+  "source": "https://en.wikipedia.org/wiki/Paint_the_Town_Red_(Doja_Cat_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-houdini",
+  "title": "Houdini",
+  "artist": "Dua Lipa",
+  "year": 2023,
+  "difficulty": 3,
+  "fact": "Dua Lipas Eltern stammen aus dem Kosovo.",
+  "source": "https://en.wikipedia.org/wiki/Houdini_(Dua_Lipa_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-be-bop-a-lula",
+  "title": "Be-Bop-A-Lula",
+  "artist": "Gene Vincent",
+  "year": 1956,
+  "difficulty": 3,
+  "fact": "Gene Vincent nahm den Song mit seiner Band The Blue Caps auf.",
+  "source": "https://en.wikipedia.org/wiki/Be-Bop-a-Lula",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-help",
+  "title": "Help!",
+  "artist": "The Beatles",
+  "year": 1965,
+  "difficulty": 1,
+  "fact": "Titelsong des gleichnamigen Beatles-Films.",
+  "source": "https://en.wikipedia.org/wiki/Help!_(song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-california-dreamin",
+  "title": "California Dreamin’",
+  "artist": "The Mamas & the Papas",
+  "year": 1965,
+  "difficulty": 2,
+  "fact": "Geschrieben von John und Michelle Phillips.",
+  "source": "https://en.wikipedia.org/wiki/California_Dreamin%27",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-wish-you-were-here",
+  "title": "Wish You Were Here",
+  "artist": "Pink Floyd",
+  "year": 1975,
+  "difficulty": 2,
+  "fact": "Titelsong des Albums, das an Gründungsmitglied Syd Barrett erinnert.",
+  "source": "https://en.wikipedia.org/wiki/Wish_You_Were_Here_(Pink_Floyd_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-lady-marmalade",
+  "title": "Lady Marmalade",
+  "artist": "Labelle",
+  "year": 1974,
+  "difficulty": 3,
+  "fact": "Für den Film „Moulin Rouge!“ wurde der Song 2001 neu aufgenommen.",
+  "source": "https://en.wikipedia.org/wiki/Lady_Marmalade",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-senorita",
+  "title": "Señorita",
+  "artist": "Shawn Mendes & Camila Cabello",
+  "year": 2019,
+  "difficulty": 2,
+  "fact": "Ein Duett von Shawn Mendes und Camila Cabello.",
+  "source": "https://en.wikipedia.org/wiki/Se%C3%B1orita_(Shawn_Mendes_and_Camila_Cabello_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-shivers",
+  "title": "Shivers",
+  "artist": "Ed Sheeran",
+  "year": 2021,
+  "difficulty": 3,
+  "fact": "Der Song erschien auf dem Album „=“.",
+  "source": "https://en.wikipedia.org/wiki/Shivers_(Ed_Sheeran_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-easy-on-me",
+  "title": "Easy on Me",
+  "artist": "Adele",
+  "year": 2021,
+  "difficulty": 2,
+  "fact": "Die erste Single aus Adeles Album „30“.",
+  "source": "https://en.wikipedia.org/wiki/Easy_on_Me",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-lose-control",
+  "title": "Lose Control",
+  "artist": "Teddy Swims",
+  "year": 2023,
+  "difficulty": 3,
+  "fact": "Teddy Swims stammt aus dem US-Bundesstaat Georgia.",
+  "source": "https://en.wikipedia.org/wiki/Lose_Control_(Teddy_Swims_song)",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-good-4-u",
+  "title": "good 4 u",
+  "artist": "Olivia Rodrigo",
+  "year": 2021,
+  "difficulty": 3,
+  "fact": "Der Song stammt aus dem Album „Sour“.",
+  "source": "https://en.wikipedia.org/wiki/Good_4_U",
+  "aiGenerated": true
+ },
+ {
+  "id": "song-abcdefu",
+  "title": "abcdefu",
+  "artist": "GAYLE",
+  "year": 2021,
+  "difficulty": 3,
+  "fact": "GAYLE ist eine US-Sängerin aus Texas.",
+  "source": "https://en.wikipedia.org/wiki/ABCDEFU",
+  "aiGenerated": true
  }
 ]
