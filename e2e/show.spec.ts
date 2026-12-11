@@ -102,7 +102,7 @@ test('Zwischenstand nach dem ersten Modus, Finale-Hinweis bei 3 Modi', async ({ 
 })
 
 test('Blitzrunde: fremde Tipps erst nach der Auflösung, Auflösen trotz fehlendem Team', async ({ browser }) => {
-  const { host, ana, ben } = await night(browser, 'E2EB', ['Blitzrunde'])
+  const { host, ana, ben } = await night(browser, 'E2EF', ['Blitzrunde'])
   // Ana (Team 1) tippt „Falsch"; Ben (Team 2) darf das vor der Auflösung nicht sehen.
   await ana.getByRole('button', { name: /^Falsch/ }).click()
   await expect(ben.getByTestId('flash-team-locked')).toHaveText('✓ eingeloggt')
